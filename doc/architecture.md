@@ -42,20 +42,24 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 
 - 按 RSS 比例粗估,matterjs-server 约 190 MB、z2m 约 120 MB,**不是直接测量值**。
 - 验收一律用 PSS(`/proc/<pid>/smaps_rollup`),不用 RSS。
-- 目标:Matter 栈(daemon + BLE)PSS ≤ 40 MB。该值是估算,待 M0 用 chip-tool 实测后校准。
+- 目标:Matter 栈(daemon + BLE)PSS ≤ 40 MB。
+- M0 实测 chip-tool(3 节点各一个订阅,运行 3 分钟)PSS 38.5 MB,每增加一个节点不到 1 MB。其中约 30 MB 是 chip-tool 启动时注册全部 cluster 命令对象产生的堆,原生 daemon 没有这部分,预计余量较大,M1 实测确认。详见 `m0.md`。
+- BLE 由 CHIP 自己完成,不再需要 matter-ble-proxy(约 31 MB)。
 - 1G 板的基线待补测。
 
 ## 关键决策
 
 | 项 | 决议 | 来源 |
 |---|---|---|
-| 语言 | C++17,直接链接 libCHIPController | claude |
+| 语言 | C++17,直接链接 libCHIPController。不用 Rust:纯 Rust 实现(如 rs-matter)以设备端为主,控制器侧的 BLE 配网、Thread、设备证书校验不成熟,商用设备兼容性未经验证;用 Rust 包装 C++ SDK 成本高、收益小 | 已确认 |
 | SDK 集成 | git submodule 固定 release(当前 v1.6.1.0),out-of-tree GN 工程,不改 SDK | claude |
-| 起步 | 先用官方 `chip-tool` 在目标板上验证 BLE + Wi-Fi/Thread 入网,再写原生 daemon;不以 chip-tool 子进程作为后端 | openai + claude |
-| 构建 | CMake + toolchain 文件 + sysroot 交叉编译;不假设宿主发行版;所有路径可配置 | 已确认 |
+| 起步 | 先用官方 `chip-tool` 在目标板上验证 BLE + Wi-Fi/Thread 入网,再写原生 daemon;不以 chip-tool 子进程作为后端。chip-tool 只作参考(证书签发、存储、PAA 加载等可摘抄),不复用其命令框架 | openai + claude |
+| 构建 | CMake + toolchain 文件 + sysroot 交叉编译;不假设宿主发行版;所有路径可配置。Armbian 版用 Debian 多架构 + GN `custom` 工具链(gcc),见 `scripts/build-chip-tool-armbian.sh` | 已确认 |
 | 编译主机 | x86_64 编译服务器 x300w(Debian 12 bookworm,28 GB 内存)。开发板不做本机编译(资源不足,且产物链接 glibc 2.36,不能用于 Buildroot) | 已确认 |
-| mDNS | CHIP 使用 avahi 后端 | 已确认 |
-| BLE | M1 必须支持,走 BlueZ(D-Bus/GLib) | 已确认 |
+| mDNS | CHIP 使用 avahi 后端(`chip_mdns="platform"`;CHIP 在 Linux 上默认是自带的 `minimal`) | 已确认 |
+| BLE | M1 必须支持,走 BlueZ(D-Bus/GLib);与 supervisor 的 BLE 配网互斥,见「BLE 共存」;BLE 配网失败要重试 | 已确认 |
+| PAA 信任库 | 默认随包带 CHIP 仓库的生产 PAA(`credentials/production/paa-root-certs`);路径可配置。不带则商用设备在证书校验一步失败 | M0 |
+| 状态上报 | 设备报告只在属性值变化时转成 MQTT 发布(实测 Wi-Fi 设备把订阅 MaxInterval 压到 2 s) | M0 |
 | Thread 凭据 | 默认从本机 OTBR REST 读取 active dataset;`thread_dataset` 命令可覆盖 | 已确认 |
 | 内核 | 产品线固定 Amlogic 5.4,不升级 | 已确认 |
 | 分层 | Matter 层 / Device Model 层 / MQTT 层,互不越界 | openai |
@@ -126,15 +130,36 @@ matter2mqtt/<node>/availability            # online|offline, retained
 
 两者为前期缺乏测试手段时的临时支持,调试镜像可打开。
 
+## BLE 共存
+
+Hub 上 supervisor(自研,Buildroot 产品版同一份,源码可改)用 BLE 做 Hub 自身的 Wi-Fi 配网,matter2mqtt 用 BLE 给 Matter 设备配网。
+
+- 硬件限制:W1 蓝牙控制器不支持「可连接广播 + 发起连接/中心角色」和「外设角色 + 发起连接」,两种配网只能分时进行,与软件实现无关。广播同时扫描是支持的,冲突在连接阶段。实测数据见 `m0.md`。
+- 两者时机通常分开。需要处理的只有:新机自动配网(将来可能取消)期间,用户发起 Matter BLE 配网。
+- matter2mqtt 只在 `commission`(非 `network_only`)时使用 BLE,不做后台扫描。
+
+方案:由 supervisor 仲裁一把 BLE 锁,在其 D-Bus 接口上增加:
+
+| 方法 | 作用 |
+|---|---|
+| `AcquireBle(owner, reason)` | 成功,或返回忙及当前持有者 |
+| `ReleaseBle()` | 归还 |
+
+- matter2mqtt:`commission` 开始前申请,被占用则回复 `status: error`(`ble_busy`),不强行配网;结束(成功、失败、超时)后归还。
+- supervisor:双击按键或自动配网时若锁被 matter2mqtt 持有,则等待归还或拒绝,并用指示灯提示。
+- supervisor 监视持有者的 D-Bus 名称,持有者退出即自动释放,避免锁死。
+- supervisor 目前绕过 bluetoothd(原始 HCI 广播 + 自己监听 ATT),bluetoothd 看不到它的广播。有锁之后不急于改;以后改为 BlueZ D-Bus(`LEAdvertisingManager1`、`GattManager1`)便于统一调度和排错。
+- Hub 上不运行 Home Assistant 蓝牙集成(它持续扫描并会复位适配器)。
+
 ## 里程碑
 
-- M0: 验证,不写 daemon。
-  - 用产品 SDK 的工具链能交叉编译出 chip-tool(验证 gcc 10.2 / glibc 2.31)。
-  - 目标板上用 chip-tool 验证 BLE+Wi-Fi、BLE+Thread、on-network,OnOff 控制。测试期间不用 VS Code Remote 连接开发板,以免占用内存。
-  - avahi 与 OTBR 自带 mDNS 在 5353 上共存。
-  - 核对 BlueZ 版本满足 CHIP 要求。
-  - 实测 chip-tool(带几个设备)的 PSS,校准 40 MB 目标。
-  - 确认 `GET /node/dataset/active` 能否返回十六进制 TLV。
+- M0: 验证,不写 daemon。2026-10-29 在 Armbian 开发板上完成,记录见 `m0.md`。
+  - [ ] 用产品 SDK 的工具链能交叉编译出 chip-tool(验证 gcc 10.2 / glibc 2.31)。等 SDK;Armbian 版(gcc 12)已编出。
+  - [x] 目标板上用 chip-tool 验证 BLE+Wi-Fi、BLE+Thread,OnOff 控制、订阅。on-network 未单独测。测试期间不用 VS Code Remote 连接开发板,以免占用内存。
+  - [x] avahi 与 OTBR 自带 mDNS 在 5353 上共存(功能验证,未做长时间测试)。
+  - [x] BlueZ 5.66 满足 CHIP 要求(Armbian;产品 SDK 的版本未核对)。
+  - [x] 实测 chip-tool(3 个设备)的 PSS:38.5 MB。
+  - [x] `GET /node/dataset/active` 带 `Accept: text/plain` 返回十六进制 TLV。
 - M1: 原生 daemon:Controller 初始化、持久化、BLE+Wi-Fi+Thread 配网、读/写/订阅;覆盖现有 11 个 cluster(OnOff、LevelControl、ColorControl、照度、温度、湿度、占用、BooleanState、PowerSource、OTA Requestor、BasicInformation);发布 MQTT,与 `mqtt_api.md` 线级兼容。
 - M2: availability、`device/*` 管理命令、配置文件、Buildroot package、两档内存验收(1G / 512M)。
 - M3: 更多 cluster(门锁、窗帘、温控)、Raw 层、OTA、Group、ICD、多 Fabric、Bridged Node、friendly_name 与名字回绑、Dashboard(独立 MQTT 客户端)。
@@ -143,9 +168,11 @@ matter2mqtt/<node>/availability            # online|offline, retained
 
 - 编译: 产品版依赖 Amlogic SDK 工具链(gcc 10.2)与 Buildroot sysroot,需从固件编译环境获取;拿到之前只能先做 Armbian 版。
 - Thread: 需要 OTBR + RCP 与 controller 网络互通;宿主机需 avahi,并正确处理 RA 路由。Matter 栈与 OTBR 同时运行的内存需在 M0 实测。
-- mDNS 冲突: OTBR 用 OpenThread 自带 mDNS,CHIP 用 avahi,两者在 5353 上能否共存未验证,M0 必须测。
-- 工具链偏老: 产品 SDK 为 gcc 10.2 / glibc 2.31,开发机 Armbian 为 glibc 2.36。Armbian 上通过不代表 Buildroot 能编,CHIP 当前版本在 gcc 10 上能否无改动通过未验证。
-- BlueZ: CHIP 对 BlueZ D-Bus 接口有版本要求,SDK 内 BlueZ 版本未核对(Armbian 为 5.66)。
+- mDNS 冲突: OTBR 用 OpenThread 自带 mDNS,CHIP 用 avahi。M0 功能验证可共存,长时间运行未测。
+- 工具链偏老: 产品 SDK 为 gcc 10.2 / glibc 2.31,开发机 Armbian 为 glibc 2.36。Armbian 上通过不代表 Buildroot 能编,CHIP 当前版本在 gcc 10 上能否无改动通过未验证。Armbian 版产物需要 glibc ≥ 2.34,不能直接用于产品。
+- BlueZ: CHIP 对 BlueZ D-Bus 接口有版本要求,Armbian 的 5.66 实测可用,SDK 内 BlueZ 版本未核对。
+- BLE 并发: W1 控制器不能同时做 Hub 配网(外设)与 Matter 配网(中心),靠 BLE 锁分时,见「BLE 共存」。supervisor 广播期间做 Matter 配网的实际现象未测。
+- BLE 配网稳定性: M0 中一次配网在 `SendTrustedRootCert` 后被设备断开 BLE,重试成功,原因未查明。
 - 内核 5.4: 为官方 SDK 内核,不升级。IPv6 路由、RA、组播行为按 5.4 验证。
 - 串口: 内核 5.4 下实际为 `ttyS3`/`ttyS6`,靠 udev 规则提供 `ttyAMLx` 别名,路径需可配置。
 - 持久化: 数据放 `/data/matter2mqtt`(bind mount 到服务目录的方式与现有服务一致),避免 eMMC 高频写。

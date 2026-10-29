@@ -6,6 +6,7 @@
 
 - `doc/architecture.md`:架构决议,以它为准。
 - `doc/board-armbian.md`:开发板实测环境。
+- `doc/m0.md`:M0 验证记录(chip-tool 编译、配网、订阅、PSS、BLE 共存调研)。
 - `doc/claude.md`、`doc/openai.md`、`doc/deepseek.md`:形成决议前的顾问意见,只作背景。
 - 线级兼容的 MQTT 接口规范不在本仓库:[thirdreality/matterjs-server](https://github.com/thirdreality/matterjs-server/tree/tr/feature/mqtt-bridge) 的 `tr/feature/mqtt-bridge` 分支 `docs/mqtt_api.md`(英文版为准)。该接口参照 zigbee2mqtt,只在配网、凭据等 zigbee2mqtt 没有的地方自行定义。
 

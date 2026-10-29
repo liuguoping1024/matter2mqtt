@@ -43,7 +43,8 @@
 
 ## 外设
 
-- 蓝牙:`hci0`,UART 总线,UP RUNNING。
+- 蓝牙:`hci0`,UART 总线,UP RUNNING。Amlogic W1(W155S1),由 `amlogicw1-bt.service` 初始化;BT 5.0(HCI version 9)。`bluetoothd` 带 `--experimental` 运行。
+  - LE Supported States 为 `FF FF FF 1F 00 00 00 00`:不支持「可连接广播 + 发起连接/中心角色」「外设 + 发起连接」,即不能一边作外设一边作中心。用 `hcitool cmd 0x08 0x001c` 读;`hciconfig hci0 lestates` 只解析前 29 位,看不出来。
 - 串口:`/dev/ttyAML0`、`ttyAML1`、`ttyAML3`(Zigbee)、`ttyAML6`(Thread RCP),属组 `dialout`。
 
 ## 服务(实测时)
@@ -55,7 +56,21 @@
 | `otbr-web.service` | 未运行 |
 | `avahi-daemon` / `bluetooth` / `mosquitto` | running |
 | `zigbee2mqtt.service` | 未运行 |
-| matterjs-server | 未运行 |
+| `matter2mqtt.service`(matterjs-server + MQTT bridge) | disabled,未运行 |
+| `matter-ble-proxy.service`(Python/bleak,为 matterjs-server 提供 BLE) | disabled,未运行 |
+| `supervisor.service`(自研 `/usr/local/bin/supervisor`) | running。含 Hub 自身的 BLE Wi-Fi 配网,绕过 bluetoothd 直接用 HCI/ATT,见 `architecture.md`「BLE 共存」 |
+
+## 访问
+
+x300w 的 `/etc/ssh/ssh_config` 全局设了 `HostKeyAlgorithms ssh-rsa`,开发板不提供,需在 `~/.ssh/config` 加:
+
+```
+Host 192.168.66.8
+    User root
+    HostKeyAlgorithms +ssh-ed25519,rsa-sha2-512,rsa-sha2-256
+```
+
+M0 的 chip-tool、PAA 与配网数据在 `/root/m0/`,见 `m0.md`。
 
 ## 内存
 
