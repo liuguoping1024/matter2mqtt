@@ -1,0 +1,65 @@
+# 开发板环境(Armbian)
+
+2026-10-29 在开发板上实测。产品 Buildroot 系统的数据另见 `architecture.md`。
+
+## 系统
+
+| 项 | 值 |
+|---|---|
+| 板型 | ThirdReality TRHub-V3(`BOARD=trhubv3`) |
+| CPU | 4 × Cortex-A53(CPU part `0xd03`) |
+| 内存 | 1.9 GB,zram swap 约 1 GB |
+| 存储 | `/dev/mmcblk0p2` 29 GB |
+| 系统 | ThirdReality 24.11 bookworm(Armbian),内核 6.6.158-current-meson64 |
+| glibc / libstdc++ | 2.36 / 12.2.0 |
+| 本机编译器 | gcc 12.2.0,cmake、git、Python 3.11 |
+| 网络 | `wlan0` 192.168.66.8/24,带 IPv6 ULA;`wpan0` 为 Thread 接口 |
+
+## 相关软件包
+
+| 包 | 版本 |
+|---|---|
+| bluez | 5.66 |
+| avahi-daemon / libavahi-client3 | 0.8 |
+| libglib2.0-0 | 2.74.6 |
+| libdbus-1-3 | 1.14.10 |
+| libssl3 | 3.0.22 |
+| libsqlite3-0 | 3.40.1 |
+| mosquitto / libmosquitto1 | 2.0.11 |
+
+板上只装了运行库,没有 `-dev` 头文件包。交叉编译用的 sysroot 在编译服务器上生成,不从板上拷。
+
+## 内核
+
+| 配置 | 值 | 用途 |
+|---|---|---|
+| `CONFIG_IPV6_ROUTE_INFO` | y | 接收 RA 中的 Route Information(Thread 前缀路由) |
+| `CONFIG_IPV6_ROUTER_PREF` | y | |
+| `CONFIG_IPV6_MULTIPLE_TABLES` | y | |
+| `CONFIG_BT_LE` | y | |
+| `CONFIG_BT_HCIUART` | m | |
+
+`net.ipv6.conf.all.forwarding = 1`。
+
+## 外设
+
+- 蓝牙:`hci0`,UART 总线,UP RUNNING。
+- 串口:`/dev/ttyAML0`、`ttyAML1`、`ttyAML3`(Zigbee)、`ttyAML6`(Thread RCP),属组 `dialout`。
+
+## 服务(实测时)
+
+| 服务 | 状态 |
+|---|---|
+| `otbr-agent.service` | running,`wpan0` 已起 |
+| `hubv3-otbr-agent.service` | active (exited) |
+| `otbr-web.service` | 未运行 |
+| `avahi-daemon` / `bluetooth` / `mosquitto` | running |
+| `zigbee2mqtt.service` | 未运行 |
+| matterjs-server | 未运行 |
+
+## 内存
+
+实测时整机 `used` 约 1.0 GB、`available` 约 945 MB。主要占用来自 VS Code Server 与 Claude Code,两者 RSS 合计约 1.2 GB,不是 Matter 或 Zigbee 服务。
+
+- 做 PSS 验收时不要用 VS Code Remote 连接开发板,只用 ssh。
+- 不要在开发板上编译 connectedhomeip:内存与速度都不够,且产物链接 glibc 2.36,不能用于 Buildroot 产品。

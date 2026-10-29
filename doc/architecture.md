@@ -28,7 +28,7 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 产品 SDK 的工具链:外部 ARM gcc 10.2,glibc 2.31,带 C++。systemd 作 init。
 已启用的相关包:BlueZ5、D-Bus、GLib2、avahi-daemon、SQLite、OpenSSL、mosquitto、`otbr-agent`。
 `otbr-agent` 无 D-Bus,REST 监听 8081,mDNS 使用 OpenThread 自带实现。
-开发板上 OTBR(Thread RCP `/dev/ttyAML6`)目前因资源不足已停用。
+开发板(Thread RCP `/dev/ttyAML6`)2026-10-29 实测 `otbr-agent` 在运行,matterjs-server 与 zigbee2mqtt 未运行;内存主要被 VS Code Server 与 Claude Code 占用。详见 `board-armbian.md`。
 
 ### 内存基线
 
@@ -53,7 +53,7 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 | SDK 集成 | git submodule 固定 release(当前 v1.6.1.0),out-of-tree GN 工程,不改 SDK | claude |
 | 起步 | 先用官方 `chip-tool` 在目标板上验证 BLE + Wi-Fi/Thread 入网,再写原生 daemon;不以 chip-tool 子进程作为后端 | openai + claude |
 | 构建 | CMake + toolchain 文件 + sysroot 交叉编译;不假设宿主发行版;所有路径可配置 | 已确认 |
-| 编译主机 | 暂无 x86_64 Linux 主机。开发板(4×A53,2G)不适合本机编译 CHIP,且产物链接 glibc 2.36,不能用于 Buildroot | 待定 |
+| 编译主机 | x86_64 编译服务器 x300w(Debian 12 bookworm,28 GB 内存)。开发板不做本机编译(资源不足,且产物链接 glibc 2.36,不能用于 Buildroot) | 已确认 |
 | mDNS | CHIP 使用 avahi 后端 | 已确认 |
 | BLE | M1 必须支持,走 BlueZ(D-Bus/GLib) | 已确认 |
 | Thread 凭据 | 默认从本机 OTBR REST 读取 active dataset;`thread_dataset` 命令可覆盖 | 已确认 |
@@ -130,7 +130,7 @@ matter2mqtt/<node>/availability            # online|offline, retained
 
 - M0: 验证,不写 daemon。
   - 用产品 SDK 的工具链能交叉编译出 chip-tool(验证 gcc 10.2 / glibc 2.31)。
-  - 目标板上用 chip-tool 验证 BLE+Wi-Fi、BLE+Thread、on-network,OnOff 控制。Thread 验证需重新启用 OTBR,测试期间可能要临时停掉 matterjs-server 腾出内存。
+  - 目标板上用 chip-tool 验证 BLE+Wi-Fi、BLE+Thread、on-network,OnOff 控制。测试期间不用 VS Code Remote 连接开发板,以免占用内存。
   - avahi 与 OTBR 自带 mDNS 在 5353 上共存。
   - 核对 BlueZ 版本满足 CHIP 要求。
   - 实测 chip-tool(带几个设备)的 PSS,校准 40 MB 目标。
@@ -141,8 +141,8 @@ matter2mqtt/<node>/availability            # online|offline, retained
 
 ## 风险与约束
 
-- 编译主机: 暂无 x86_64 Linux 主机,M0 第一项(SDK 工具链交叉编译 chip-tool)被它阻塞。
-- Thread: 需要 OTBR + RCP 与 controller 网络互通;宿主机需 avahi,并正确处理 RA 路由。开发板上 OTBR 目前因资源不足停用,Matter 栈与 OTBR 同时运行的内存需在 M0 实测。
+- 编译: 产品版依赖 Amlogic SDK 工具链(gcc 10.2)与 Buildroot sysroot,需从固件编译环境获取;拿到之前只能先做 Armbian 版。
+- Thread: 需要 OTBR + RCP 与 controller 网络互通;宿主机需 avahi,并正确处理 RA 路由。Matter 栈与 OTBR 同时运行的内存需在 M0 实测。
 - mDNS 冲突: OTBR 用 OpenThread 自带 mDNS,CHIP 用 avahi,两者在 5353 上能否共存未验证,M0 必须测。
 - 工具链偏老: 产品 SDK 为 gcc 10.2 / glibc 2.31,开发机 Armbian 为 glibc 2.36。Armbian 上通过不代表 Buildroot 能编,CHIP 当前版本在 gcc 10 上能否无改动通过未验证。
 - BlueZ: CHIP 对 BlueZ D-Bus 接口有版本要求,SDK 内 BlueZ 版本未核对(Armbian 为 5.66)。
