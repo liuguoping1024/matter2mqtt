@@ -1,0 +1,17 @@
+# 待办
+
+## BLE
+
+- [ ] 并发实测:supervisor BLE Wi-Fi 配网广播期间做 Matter BLE 配网,记录现象。见 `architecture.md`「BLE 共存」。
+- [ ] supervisor 重构:当前安全不过关,需要重构。重构时一并:
+  - 加 BLE 锁(`AcquireBle` / `ReleaseBle`,D-Bus,持有者退出自动释放);
+  - BLE 配网改走 BlueZ D-Bus(`LEAdvertisingManager1`、`GattManager1`),不再绕过 bluetoothd。
+
+## M0 遗留
+
+- [ ] 设备增多后复测 chip-tool / daemon 的 PSS。
+- [ ] 查明 node 1 第二次配网在 `SendTrustedRootCert` 后 BLE 被断开的原因(日志 `/root/m0/pair2.log`)。
+
+## 工程
+
+- [ ] connectedhomeip 改为 git submodule(当前 `third_party/connectedhomeip` 是指向 `CHIP_ROOT` 的软链接)。

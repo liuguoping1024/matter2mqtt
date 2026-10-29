@@ -1,0 +1,15 @@
+import("//build_overrides/chip.gni")
+
+import("${chip_root}/config/standalone/args.gni")
+
+chip_device_project_config_include = "<CHIPProjectAppConfig.h>"
+chip_project_config_include = "<CHIPProjectAppConfig.h>"
+chip_system_project_config_include = "<SystemProjectConfig.h>"
+
+chip_project_config_include_dirs = [
+  "//include",
+  "${chip_root}/config/standalone",
+]
+
+# 架构决议:mDNS 用 avahi(CHIP 在 Linux 上默认是自带的 minimal)。
+chip_mdns = "platform"

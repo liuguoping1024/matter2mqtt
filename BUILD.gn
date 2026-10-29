@@ -1,0 +1,18 @@
+import("//build_overrides/build.gni")
+import("//build_overrides/chip.gni")
+
+executable("matter2mqtt") {
+  sources = [ "src/main.cpp" ]
+
+  deps = [
+    "${chip_root}/src/controller/data_model",
+    "${chip_root}/src/lib",
+    "${chip_root}/src/platform",
+  ]
+
+  output_dir = root_out_dir
+}
+
+group("default") {
+  deps = [ ":matter2mqtt" ]
+}

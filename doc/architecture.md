@@ -154,10 +154,10 @@ Hub 上 supervisor(自研,Buildroot 产品版同一份,源码可改)用 BLE 做 
 ## 里程碑
 
 - M0: 验证,不写 daemon。2026-10-29 在 Armbian 开发板上完成,记录见 `m0.md`。
-  - [ ] 用产品 SDK 的工具链能交叉编译出 chip-tool(验证 gcc 10.2 / glibc 2.31)。等 SDK;Armbian 版(gcc 12)已编出。
+  - [x] 用产品 SDK 的工具链能交叉编译出 chip-tool(验证 gcc 10.2 / glibc 2.31):CHIP 无改动通过。
   - [x] 目标板上用 chip-tool 验证 BLE+Wi-Fi、BLE+Thread,OnOff 控制、订阅。on-network 未单独测。测试期间不用 VS Code Remote 连接开发板,以免占用内存。
   - [x] avahi 与 OTBR 自带 mDNS 在 5353 上共存(功能验证,未做长时间测试)。
-  - [x] BlueZ 5.66 满足 CHIP 要求(Armbian;产品 SDK 的版本未核对)。
+  - [x] BlueZ 5.66 满足 CHIP 要求(Armbian);产品 SDK 为 5.79(Amlogic 版),未在产品系统上实测。
   - [x] 实测 chip-tool(3 个设备)的 PSS:38.5 MB。
   - [x] `GET /node/dataset/active` 带 `Accept: text/plain` 返回十六进制 TLV。
 - M1: 原生 daemon:Controller 初始化、持久化、BLE+Wi-Fi+Thread 配网、读/写/订阅;覆盖现有 11 个 cluster(OnOff、LevelControl、ColorControl、照度、温度、湿度、占用、BooleanState、PowerSource、OTA Requestor、BasicInformation);发布 MQTT,与 `mqtt_api.md` 线级兼容。
@@ -166,11 +166,11 @@ Hub 上 supervisor(自研,Buildroot 产品版同一份,源码可改)用 BLE 做 
 
 ## 风险与约束
 
-- 编译: 产品版依赖 Amlogic SDK 工具链(gcc 10.2)与 Buildroot sysroot,需从固件编译环境获取;拿到之前只能先做 Armbian 版。
+- 编译: 产品版依赖 Amlogic SDK 工具链(gcc 10.2)与 Buildroot sysroot,x300w 上在 `/root/linuxbox/sdk_a113x_2025r1`。SDK 里部分路径写死了原编译机的 `/home/br`,脚本绕开,见 `scripts/toolchain.sh`。
 - Thread: 需要 OTBR + RCP 与 controller 网络互通;宿主机需 avahi,并正确处理 RA 路由。Matter 栈与 OTBR 同时运行的内存需在 M0 实测。
 - mDNS 冲突: OTBR 用 OpenThread 自带 mDNS,CHIP 用 avahi。M0 功能验证可共存,长时间运行未测。
-- 工具链偏老: 产品 SDK 为 gcc 10.2 / glibc 2.31,开发机 Armbian 为 glibc 2.36。Armbian 上通过不代表 Buildroot 能编,CHIP 当前版本在 gcc 10 上能否无改动通过未验证。Armbian 版产物需要 glibc ≥ 2.34,不能直接用于产品。
-- BlueZ: CHIP 对 BlueZ D-Bus 接口有版本要求,Armbian 的 5.66 实测可用,SDK 内 BlueZ 版本未核对。
+- 工具链偏老: 产品 SDK 为 gcc 10.2 / glibc 2.31,开发机 Armbian 为 glibc 2.36。CHIP v1.6.1.0 用 gcc 10.2 已无改动通过;升级 CHIP 版本时需重新验证。Armbian 版产物需要 glibc ≥ 2.34,不能直接用于产品;产品版产物可在 Armbian 上运行。
+- BlueZ 版本: 产品 SDK 为 5.79,开发板为 5.66,BLE 行为以产品版为准复测。
 - BLE 并发: W1 控制器不能同时做 Hub 配网(外设)与 Matter 配网(中心),靠 BLE 锁分时,见「BLE 共存」。supervisor 广播期间做 Matter 配网的实际现象未测。
 - BLE 配网稳定性: M0 中一次配网在 `SendTrustedRootCert` 后被设备断开 BLE,重试成功,原因未查明。
 - 内核 5.4: 为官方 SDK 内核,不升级。IPv6 路由、RA、组播行为按 5.4 验证。

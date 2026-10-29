@@ -1,0 +1,11 @@
+# matter2mqtt:out-of-tree GN 工程,connectedhomeip 在 third_party/connectedhomeip。
+
+import("//build_overrides/build.gni")
+
+buildconfig = "${build_root}/config/BUILDCONFIG.gn"
+
+check_system_includes = true
+
+default_args = {
+  import("//args.gni")
+}
