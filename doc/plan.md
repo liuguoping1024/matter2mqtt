@@ -39,7 +39,8 @@
   - 双向屏蔽 25 s:17 s 发现断开,解除后 3 s 恢复,未误报离线。
   - 只屏蔽设备发来的包 25 s:一次 CASE 要等约 80 s 超时才重来(推测是设备把重发当重复包忽略,双向屏蔽时没有这个现象),60 s 宽限期满报了离线。接着又屏蔽 100 s,解除后 21 s 恢复。没有单独测过长时间双向断开。
   - 3 节点常驻 PSS 约 7.5 MB(RSS 13 MB,chip-tool 同口径 38.5 MB),仍属粗测,见第 1 步。
-- 未测:真实断电再上电、连续 24 小时。电池设备尚未处理:应按 ThreadNetworkDiagnostics 的 RoutingRole 与 ICD 把 ceiling 放宽到 600 s、floor 改 0(python-matter-server 的做法),目前手上没有这类设备。
+- 真实拔电(1 号灯):断开后 60 s 报离线,插电后自动恢复,灯状态保持;其他两台不受影响。
+- 未测:长时间双向断网、连续 24 小时(第 4 步完成后做)。电池设备尚未处理:应按 ThreadNetworkDiagnostics 的 RoutingRole 与 ICD 把 ceiling 放宽到 600 s、floor 改 0(python-matter-server 的做法),目前手上没有这类设备。
 
 ### 第 4 步:MQTT
 
@@ -47,6 +48,14 @@
 - topic、13 个 bridge 命令、11 个 cluster 的属性转换,与 `mqtt_api.md` 线级兼容。
 - LWT、retained、`transaction` 回显;HA Discovery 与 commission UI topic 由配置开关控制,默认关。
 - 验收:同一批设备,本程序与现有 matterjs-server bridge 各发布一遍,用 `mosquitto_sub -v` 录下来逐条对比 topic 与 payload。
+- 设计(读完 `packages/mqtt-bridge` 后,2026-10-30):
+  - 库:libmosquitto、cJSON,产品 sysroot 与开发板都有。mosquitto 回调线程只投递,由 Matter 线程处理;投递函数由 main 注入,`mqtt/` 不 include CHIP 头文件。
+  - 分层:`mqtt/` 放连接、topic、bridge 命令;`model/` 放状态转换(`DeviceState.ts`)、`set` 解析(`SetCommands.ts`、`MoveStepCommands.ts`、`ColorInput.ts`)、颜色换算(`ColorMath.ts`)。`NodeCommand` 移到不依赖 CHIP 的头文件,并补上 move/step/enhanced 系列命令。
+  - 保留的行为:每次(重)连接重发全部 retained;设备消失时清 retained;`bridge/response` 回显 `transaction`;裸值 payload 保留原始数字;多 endpoint 同名属性才加 `_<endpoint>`;`set` 命令顺序为关灯在先、开灯在后。
+  - 与现有 bridge 的差异:MQTT 密码不能写在 URL 里;Wi-Fi 凭据与 Thread dataset 存 SQLite;未存 dataset 时从 OTBR 读。
+  - Wi-Fi 灯每 2 s 一次的空心跳不触发发布,同时要接 `NotifySubscriptionStillActive` 更新最后上报时间。
+  - 开发板上用单独的 `--mqtt-prefix` 测试:broker 上还留着旧 bridge 的 `matter2mqtt/#` retained,不要动。
+  - 实现顺序:连接与状态发布 → `set`/`get` → bridge 命令 → HA Discovery 与 commission UI topic(默认关)。
 
 ## M2
 
