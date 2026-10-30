@@ -57,6 +57,28 @@ int main(int argc, char * argv[])
         return 1;
     }
 
+    if (!options.devCommission.empty())
+    {
+        CommissionNetwork network = CommissionNetwork::kAuto;
+        if (options.devNetwork == "wifi")
+        {
+            network = CommissionNetwork::kWifi;
+        }
+        else if (options.devNetwork == "thread")
+        {
+            network = CommissionNetwork::kThread;
+        }
+        else if (options.devNetwork == "network-only")
+        {
+            network = CommissionNetwork::kNetworkOnly;
+        }
+        err = controller.Commission(options.devCommission, network, [](CHIP_ERROR, chip::NodeId) {});
+        if (err != CHIP_NO_ERROR)
+        {
+            Log(LogLevel::kError, "cannot start commissioning: %s", err.AsString());
+        }
+    }
+
     int signal = 0;
     sigwait(&signals, &signal);
     Log(LogLevel::kInfo, "received signal %d, shutting down", signal);

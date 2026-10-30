@@ -24,10 +24,16 @@ source_set("common") {
 
 source_set("matter") {
   sources = [
+    "src/matter/BleLock.cpp",
+    "src/matter/BleLock.h",
+    "src/matter/Commissioning.cpp",
+    "src/matter/Commissioning.h",
     "src/matter/Controller.cpp",
     "src/matter/Controller.h",
     "src/matter/CredentialsIssuer.cpp",
     "src/matter/CredentialsIssuer.h",
+    "src/matter/OtbrClient.cpp",
+    "src/matter/OtbrClient.h",
     "src/matter/PaaTrustStore.cpp",
     "src/matter/PaaTrustStore.h",
     "src/matter/StoragePaths.cpp",

@@ -1,5 +1,6 @@
 #include "Controller.h"
 
+#include "OtbrClient.h"
 #include "StoragePaths.h"
 #include "common/Log.h"
 
@@ -9,6 +10,8 @@
 #include <data-model-providers/codegen/Instance.h>
 #include <lib/core/CHIPError.h>
 #include <lib/support/BytesToHex.h>
+#include <platform/PlatformManager.h>
+#include <lib/core/CHIPEncoding.h>
 #include <lib/support/CHIPMem.h>
 #include <lib/support/ScopedMemoryBuffer.h>
 #include <lib/support/logging/CHIPLogging.h>
@@ -123,7 +126,11 @@ CHIP_ERROR Controller::Init(const Options & options)
     mFactoryInitialized = true;
 
     LoadTrustStore(options);
-    return InitCommissioner(options);
+    ReturnErrorOnFailure(InitCommissioner(options));
+
+    mWifiSsid     = options.wifiSsid;
+    mWifiPassword = options.wifiPassword;
+    return mCommissioning.Init(mCommissioner, mStorage, options.defaultFabricLabel);
 }
 
 CHIP_ERROR Controller::InitCommissioner(const Options & options)
@@ -171,6 +178,35 @@ CHIP_ERROR Controller::InitCommissioner(const Options & options)
         fabricIndex, ChipLogValueX64(mCommissioner.GetFabricId()), ChipLogValueX64(mCommissioner.GetCompressedFabricId()),
         ChipLogValueX64(mCommissioner.GetNodeId()), options.vendorId, options.defaultFabricLabel.c_str());
     return CHIP_NO_ERROR;
+}
+
+CHIP_ERROR Controller::Commission(const std::string & code, CommissionNetwork network, Commissioning::DoneCallback done)
+{
+    CommissionRequest request;
+    request.code    = code;
+    request.network = network;
+
+    if (network == CommissionNetwork::kAuto || network == CommissionNetwork::kWifi)
+    {
+        request.wifiSsid     = mWifiSsid;
+        request.wifiPassword = mWifiPassword;
+    }
+    if (network == CommissionNetwork::kAuto || network == CommissionNetwork::kThread)
+    {
+        std::string hexDataset;
+        if (ReadOtbrActiveDataset(hexDataset))
+        {
+            request.threadDataset.resize(hexDataset.size() / 2);
+            size_t length = Encoding::HexToBytes(hexDataset.data(), hexDataset.size(), request.threadDataset.data(),
+                                                 request.threadDataset.size());
+            VerifyOrReturnError(length == request.threadDataset.size() && length > 0, CHIP_ERROR_INVALID_ARGUMENT);
+        }
+    }
+
+    DeviceLayer::PlatformMgr().LockChipStack();
+    CHIP_ERROR err = mCommissioning.Start(std::move(request), std::move(done));
+    DeviceLayer::PlatformMgr().UnlockChipStack();
+    return err;
 }
 
 void Controller::Shutdown()

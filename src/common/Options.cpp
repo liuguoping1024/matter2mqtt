@@ -47,10 +47,12 @@ const OptionDef kOptions[] = {
     { kMqttUrlOption, "MQTT_URL", false, "mqtt://127.0.0.1:1883", "Broker URL, credentials go in the config file" },
     { "mqtt-prefix", "MQTT_PREFIX", false, "matter2mqtt", "Topic prefix" },
     { "mqtt-client-id", "MQTT_CLIENT_ID", false, "matter2mqtt", "MQTT client id" },
+    { "dev-commission", "DEV_COMMISSION", false, "", "Development only: commission this code at startup" },
+    { "dev-network", "DEV_NETWORK", false, "auto", "Development only: auto, wifi, thread, network-only" },
 };
 
 // 只能写在配置文件里的键。
-const char * const kConfigOnlyKeys[] = { "mqtt-username", "mqtt-password" };
+const char * const kConfigOnlyKeys[] = { "mqtt-username", "mqtt-password", "wifi-ssid", "wifi-password" };
 
 void PrintUsage(const char * program)
 {
@@ -283,6 +285,10 @@ bool Convert(const ValueMap & values, Options & options)
     options.mqttClientId       = Lookup(values, "mqtt-client-id");
     options.mqttUsername       = Lookup(values, "mqtt-username");
     options.mqttPassword       = Lookup(values, "mqtt-password");
+    options.wifiSsid           = Lookup(values, "wifi-ssid");
+    options.wifiPassword       = Lookup(values, "wifi-password");
+    options.devCommission      = Lookup(values, "dev-commission");
+    options.devNetwork         = Lookup(values, "dev-network");
 
     LogLevel level;
     if (!ParseLogLevel(options.logLevel.c_str(), level))
@@ -370,7 +376,8 @@ ParseStatus ParseOptions(int argc, char * argv[], Options & options)
             fprintf(stderr, "%s: storage-path has no effect in the default config file, use --config\n", configPath.c_str());
             return ParseStatus::kError;
         }
-        if (fileValues.count("mqtt-password") != 0 && (configStat.st_mode & (S_IRWXG | S_IRWXO)) != 0)
+        const bool hasSecret = fileValues.count("mqtt-password") != 0 || fileValues.count("wifi-password") != 0;
+        if (hasSecret && (configStat.st_mode & (S_IRWXG | S_IRWXO)) != 0)
         {
             fprintf(stderr, "warning: %s contains a password but is accessible by group or others\n", configPath.c_str());
         }

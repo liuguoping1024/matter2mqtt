@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Commissioning.h"
 #include "CredentialsIssuer.h"
 #include "PaaTrustStore.h"
 #include "common/Options.h"
@@ -23,6 +24,9 @@ public:
     CHIP_ERROR Init(const Options & options);
     void Shutdown();
 
+    // 可在任意线程调用(读 OTBR 时会阻塞),完成后在 Matter 线程回调 done。
+    CHIP_ERROR Commission(const std::string & code, CommissionNetwork network, Commissioning::DoneCallback done);
+
 private:
     CHIP_ERROR InitCommissioner(const Options & options);
     void LoadTrustStore(const Options & options);
@@ -33,6 +37,9 @@ private:
     chip::Crypto::RawKeySessionKeystore mSessionKeystore;
     chip::Credentials::GroupDataProviderImpl mGroupDataProvider;
     CredentialsIssuer mIssuer;
+    Commissioning mCommissioning;
+    std::string mWifiSsid;
+    std::string mWifiPassword;
     PaaTrustStore mTrustStore;
     chip::Controller::DeviceCommissioner mCommissioner;
     bool mStackInitialized        = false;

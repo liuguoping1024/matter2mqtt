@@ -10,6 +10,7 @@
 ## M0 遗留
 
 - [ ] 设备增多后复测 chip-tool / daemon 的 PSS。
+- [ ] 正式 PSS 验收要用没有其他开发任务的板子:192.168.66.8 同时在开发 supervisor,不能断开 VS Code Remote。
 - [ ] 查明 node 1 第二次配网在 `SendTrustedRootCert` 后 BLE 被断开的原因(日志 `/root/m0/pair2.log`)。
 
 ## 工程

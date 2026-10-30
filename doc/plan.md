@@ -11,7 +11,7 @@
 - 运营证书由 `src/matter/CredentialsIssuer` 签发,不用 chip-tool 的 `ExampleOperationalCredentialsIssuer`(公开测试 IPK、2031 年到期、注明不可用于生产)。根密钥存于存储目录(备份见 M2)。
 - PAA 信任库:内置目录 + `--paa-root-cert-dir`,见下文「PAA 证书」。M1 只用本地证书,不联网。
 - 验收:首次启动生成 Fabric;重启后 Fabric ID、compressed fabric id 不变;存储目录之外不写文件;测一次空载 PSS。
-- 结果(2026-10-30,开发板):以上均通过,`kill -9` 后 Fabric 也不变。空载 PSS 4.5 MB(RSS 12 MB,chip-tool 同口径 37.6 MB);当时 VS Code Remote 连着开发板且 swap 已满,只算粗测,正式数字待断开后复测。strip 后 1.19 MB(产品版 1.15 MB)。
+- 结果(2026-10-30,开发板):以上均通过,`kill -9` 后 Fabric 也不变。空载 PSS 4.5 MB(RSS 12 MB,chip-tool 同口径 37.6 MB);开发板同时用于开发 supervisor(VS Code Remote、Claude Code 常驻,swap 已满),只算粗测,RSS 可作上限;正式验收放到 M2 两档内存验收,用空闲的板子做。strip 后 1.19 MB(产品版 1.15 MB)。
 - 尚未用真实设备验证:随机 IPK、不到期证书、不用 ICAC 的证书链,第 2 步配网时验证。`--primary-interface` 与 `--mqtt-*` 目前只解析,未使用。
 
 ### 第 2 步:配网
@@ -22,6 +22,9 @@
 - BLE 锁:先实现接口,supervisor 未支持前恒为成功;见 `architecture.md`「BLE 共存」。
 - 在 MQTT 接入前,用临时的命令行入口触发配网,仅供开发。
 - 验收:把 M0 的三台灯配到本程序的 Fabric。它们现在在 chip-tool 的 Fabric 上,可以用 chip-tool `pairing open-commissioning-window` 开配网窗口,本程序作为第二个管理员加入,不必恢复出厂,同时验证了多管理员。
+- CHIP 的配网流程不写 Fabric 标签,配网成功后单独发 `UpdateFabricLabel`。
+- 结果(2026-10-30,开发板),on-network 通过:三台灯(2 台 Wi-Fi、1 台 Thread)都一次成功,各 4~7 秒;设备上读回 Vendor 4939、Fabric 2、标签 `hubv3`,node id 依次为 1、2、3。`SendComplete` 走 CASE,说明随机 IPK、不到期证书、无 ICAC 的证书链设备都接受。
+- 未测:BLE + Wi-Fi、BLE + Thread(含 OTBR 读 dataset)、失败重试、超时。这些要恢复出厂并用 BLE,要避开开发板上 supervisor 的开发。
 
 ### 第 3 步:读写与订阅
 

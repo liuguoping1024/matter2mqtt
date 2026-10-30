@@ -25,6 +25,11 @@ struct Options
     // 只能来自配置文件。
     std::string mqttUsername;
     std::string mqttPassword;
+    std::string wifiSsid;
+    std::string wifiPassword;
+    // 开发用的配网入口,MQTT 接入后移除。
+    std::string devCommission;
+    std::string devNetwork;
 };
 
 enum class ParseStatus
