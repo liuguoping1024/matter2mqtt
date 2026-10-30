@@ -17,6 +17,7 @@
 
 - `TARGET=armbian|buildroot scripts/build.sh`:编 matter2mqtt,输出 `out/<TARGET>/`。
 - `TARGET=armbian|buildroot scripts/build-chip-tool.sh`:编 chip-tool。
+- `TARGET=armbian|buildroot scripts/deploy.sh`:部署程序与内置 PAA 到开发板(`/usr/local/bin/matter2mqtt`、`/usr/share/matter2mqtt/paa/`)。
 - 工具链与路径见 `scripts/toolchain.sh`;CHIP 源码默认 `/root/project/chip-build/src`(v1.6.1.0,已 bootstrap),产品 SDK 默认 `/root/linuxbox/sdk_a113x_2025r1`。
 
 ## 规则

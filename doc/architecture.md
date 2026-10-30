@@ -67,7 +67,8 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 | 分层 | Matter 层 / Device Model 层 / MQTT 层,互不越界 | openai |
 | 数据模型 | Friendly 层先手写覆盖现有 11 个 cluster,行为对齐 `mqtt_api.md`;Raw 层(通用读写)后做,可表驱动 | 已调整 |
 | 设备主键 | 内部 `(fabric_index, node_id)`,第一版单 Fabric 但库表预留。`unique_id`/serial 只存储,不当主键(厂商实现不一致) | 已确认 |
-| 持久化 | Fabric/证书走 CHIP `PersistentStorageDelegate`;设备表/配置走 SQLite;状态缓存在内存;数据放 `/data/matter2mqtt`,控制写频率 | 已调整 |
+| Fabric 证书 | 自己签发(`src/matter/CredentialsIssuer`):每个 Fabric 随机 IPK;RCAC 直接签 NOC,不用 ICAC;证书不设到期时间(99991231235959Z),生效时间固定为 2021-01-01,不依赖 Hub 时钟。这些一旦下发到设备就不能改,改了要重新配网 | 已确认 |
+| 持久化 | Fabric/证书走 CHIP `PersistentStorageDelegate`(平台 KVS,写盘带 fsync);CHIP 写死在 `/tmp` 的路径用 `include/CHIPProjectAppConfig.h` 重定向到 `--storage-path`,不改 SDK;设备表/配置走 SQLite;状态缓存在内存;数据放 `/data/matter2mqtt`,控制写频率 | 已调整 |
 | 存量设备 | 不迁移 matter.js 存储,设备重新入网 | 已确认 |
 | 线程模型 | MQTT 回调只投递命令到队列,由 Matter 线程在 `ScheduleWork`/`LockChipStack` 下调用 SDK | claude |
 | 订阅 | 每节点一个多路径订阅,不按 cluster 分别订阅 | claude |

@@ -1,15 +1,51 @@
 import("//build_overrides/build.gni")
 import("//build_overrides/chip.gni")
+import("${build_root}/config/linux/pkg_config.gni")
 
-executable("matter2mqtt") {
-  sources = [ "src/main.cpp" ]
+pkg_config("yaml") {
+  packages = [ "yaml-0.1" ]
+}
 
-  deps = [
+config("includes") {
+  include_dirs = [ "src" ]
+}
+
+# 不依赖 CHIP。
+source_set("common") {
+  sources = [
+    "src/common/Log.cpp",
+    "src/common/Log.h",
+    "src/common/Options.cpp",
+    "src/common/Options.h",
+  ]
+  public_configs = [ ":includes" ]
+  configs += [ ":yaml" ]
+}
+
+source_set("matter") {
+  sources = [
+    "src/matter/Controller.cpp",
+    "src/matter/Controller.h",
+    "src/matter/CredentialsIssuer.cpp",
+    "src/matter/CredentialsIssuer.h",
+    "src/matter/PaaTrustStore.cpp",
+    "src/matter/PaaTrustStore.h",
+    "src/matter/StoragePaths.cpp",
+    "src/matter/StoragePaths.h",
+  ]
+  public_deps = [
+    ":common",
     "${chip_root}/src/controller/data_model",
+    "${chip_root}/src/credentials:file_attestation_trust_store",
+    "${chip_root}/src/data-model-providers/codegen:instance-header",
     "${chip_root}/src/lib",
     "${chip_root}/src/platform",
   ]
+}
 
+executable("matter2mqtt") {
+  sources = [ "src/main.cpp" ]
+  deps = [ ":matter" ]
   output_dir = root_out_dir
 }
 

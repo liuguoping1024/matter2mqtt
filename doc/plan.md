@@ -8,9 +8,11 @@
 
 - 启动参数、环境变量、配置文件,见下文「启动参数」。
 - 初始化 CHIP 协议栈与 Commissioner;Fabric 默认 Vendor ID 4939、Fabric ID 2、标签 `hubv3`。
-- 运营证书签发参照 chip-tool 的 `ExampleOperationalCredentialsIssuer`,根 CA 密钥存于存储目录(备份见 M2)。
+- 运营证书由 `src/matter/CredentialsIssuer` 签发,不用 chip-tool 的 `ExampleOperationalCredentialsIssuer`(公开测试 IPK、2031 年到期、注明不可用于生产)。根密钥存于存储目录(备份见 M2)。
 - PAA 信任库:内置目录 + `--paa-root-cert-dir`,见下文「PAA 证书」。M1 只用本地证书,不联网。
 - 验收:首次启动生成 Fabric;重启后 Fabric ID、compressed fabric id 不变;存储目录之外不写文件;测一次空载 PSS。
+- 结果(2026-10-30,开发板):以上均通过,`kill -9` 后 Fabric 也不变。空载 PSS 4.5 MB(RSS 12 MB,chip-tool 同口径 37.6 MB);当时 VS Code Remote 连着开发板且 swap 已满,只算粗测,正式数字待断开后复测。strip 后 1.19 MB(产品版 1.15 MB)。
+- 尚未用真实设备验证:随机 IPK、不到期证书、不用 ICAC 的证书链,第 2 步配网时验证。`--primary-interface` 与 `--mqtt-*` 目前只解析,未使用。
 
 ### 第 2 步:配网
 
@@ -77,7 +79,7 @@
 
 | 内容 | 写入时机 |
 |---|---|
-| CHIP 平台与控制器持久化(Fabric、NOC、密钥、计数器) | 即时 |
+| CHIP 平台与控制器持久化(Fabric、NOC、密钥、计数器):`chip_kvs`、`chip_config.ini`、`chip_counters.ini`、`chip_factory.ini` | 即时(临时文件 + fsync + rename) |
 | SQLite 设备库(节点、名称、上次的结构信息) | 参照 python-matter-server,改动后延迟批量写 |
 | `paa/`:从 DCL 下载的 PAA(M2) | 同步时 |
 | `config.yaml`(可选) | 不写,只读 |
