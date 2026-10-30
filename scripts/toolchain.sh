@@ -6,7 +6,7 @@
 #     dpkg --add-architecture arm64 && apt-get update
 #     apt-get install crossbuild-essential-arm64 libssl-dev:arm64 libdbus-1-dev:arm64 \
 #         libglib2.0-dev:arm64 libavahi-client-dev:arm64 libreadline-dev:arm64 libyaml-dev:arm64 \
-#         libsqlite3-dev:arm64
+#         libsqlite3-dev:arm64 libmosquitto-dev:arm64 libcjson-dev:arm64
 # TARGET=buildroot
 #   用产品 SDK 的工具链(gcc 10.2)与 Buildroot sysroot(glibc 2.31)。
 #

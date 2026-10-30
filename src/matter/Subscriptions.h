@@ -23,6 +23,7 @@ public:
     void OnAttributeData(const chip::app::ConcreteDataAttributePath & path, chip::TLV::TLVReader * data,
                          const chip::app::StatusIB & status) override;
     void OnReportEnd() override;
+    void NotifySubscriptionStillActive(const chip::app::ReadClient & client) override;
     void OnSubscriptionEstablished(chip::SubscriptionId subscriptionId) override;
     CHIP_ERROR OnResubscriptionNeeded(chip::app::ReadClient * client, CHIP_ERROR terminationCause) override;
     void OnError(CHIP_ERROR error) override;

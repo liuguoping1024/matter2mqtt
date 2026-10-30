@@ -4,7 +4,11 @@
 #include "StoragePaths.h"
 #include "common/Log.h"
 
+#include <app-common/zap-generated/cluster-objects.h>
 #include <controller/CHIPDeviceControllerFactory.h>
+#include <controller/CommissioningWindowOpener.h>
+#include <controller/CurrentFabricRemover.h>
+#include <controller/WriteInteraction.h>
 #include <credentials/CHIPCert.h>
 #include <credentials/attestation_verifier/DefaultDeviceAttestationVerifier.h>
 #include <data-model-providers/codegen/Instance.h>
@@ -18,6 +22,10 @@
 #include <platform/CHIPDeviceLayer.h>
 #include <platform/KeyValueStoreManager.h>
 #include <platform/internal/BLEManager.h>
+#include <setup_payload/ManualSetupPayloadGenerator.h>
+#include <setup_payload/QRCodeSetupPayloadGenerator.h>
+
+#include <thread>
 
 using namespace chip;
 
@@ -42,6 +50,63 @@ void LogRedirect(const char * module, uint8_t category, const char * format, va_
     }
     LogWriteV(tag, module, format, args);
 }
+
+std::string ErrorText(CHIP_ERROR error)
+{
+    return error == CHIP_NO_ERROR ? std::string() : std::string(error.AsString());
+}
+
+constexpr uint16_t kShareWindowSeconds     = 900;
+constexpr uint32_t kShareWindowIterations = 1000;
+
+struct FabricRemoval
+{
+    FabricRemoval(chip::Controller::DeviceCommissioner & commissioner, ResultCallback resultCallback) :
+        remover(&commissioner), done(std::move(resultCallback)), callback(Handle, this)
+    {}
+
+    static void Handle(void * context, NodeId, CHIP_ERROR status)
+    {
+        auto * self = static_cast<FabricRemoval *>(context);
+        self->done(ErrorText(status));
+        delete self;
+    }
+
+    chip::Controller::CurrentFabricRemover remover;
+    ResultCallback done;
+    Callback::Callback<chip::Controller::OnCurrentFabricRemove> callback;
+};
+
+struct WindowOpening
+{
+    using Done = std::function<void(const std::string &, const std::string &, const std::string &)>;
+
+    WindowOpening(chip::Controller::DeviceCommissioner & commissioner, Done doneCallback) :
+        opener(&commissioner), done(std::move(doneCallback)), callback(Handle, this)
+    {}
+
+    static void Handle(void * context, NodeId, CHIP_ERROR status, SetupPayload setupPayload)
+    {
+        auto * self = static_cast<WindowOpening *>(context);
+        std::string manualCode;
+        std::string qrCode;
+        if (status == CHIP_NO_ERROR)
+        {
+            status = ManualSetupPayloadGenerator(setupPayload).payloadDecimalStringRepresentation(manualCode);
+        }
+        if (status == CHIP_NO_ERROR)
+        {
+            status = QRCodeSetupPayloadGenerator(setupPayload).payloadBase38Representation(qrCode);
+        }
+        self->done(ErrorText(status), manualCode, qrCode);
+        delete self;
+    }
+
+    chip::Controller::CommissioningWindowOpener opener;
+    Done done;
+    SetupPayload payload;
+    Callback::Callback<chip::Controller::OnOpenCommissioningWindow> callback;
+};
 
 uint8_t SdkLogCategory(const std::string & level)
 {
@@ -128,8 +193,6 @@ CHIP_ERROR Controller::Init(const Options & options)
     LoadTrustStore(options);
     ReturnErrorOnFailure(InitCommissioner(options));
 
-    mWifiSsid     = options.wifiSsid;
-    mWifiPassword = options.wifiPassword;
     return mCommissioning.Init(mCommissioner, mStorage, options.defaultFabricLabel);
 }
 
@@ -180,48 +243,144 @@ CHIP_ERROR Controller::InitCommissioner(const Options & options)
     return CHIP_NO_ERROR;
 }
 
-CHIP_ERROR Controller::Commission(const std::string & code, CommissionNetwork network, Commissioning::DoneCallback done)
-{
-    CommissionRequest request;
-    request.code    = code;
-    request.network = network;
-
-    if (network == CommissionNetwork::kAuto || network == CommissionNetwork::kWifi)
-    {
-        request.wifiSsid     = mWifiSsid;
-        request.wifiPassword = mWifiPassword;
-    }
-    if (network == CommissionNetwork::kAuto || network == CommissionNetwork::kThread)
-    {
-        std::string hexDataset;
-        if (ReadOtbrActiveDataset(hexDataset))
-        {
-            request.threadDataset.resize(hexDataset.size() / 2);
-            size_t length = Encoding::HexToBytes(hexDataset.data(), hexDataset.size(), request.threadDataset.data(),
-                                                 request.threadDataset.size());
-            VerifyOrReturnError(length == request.threadDataset.size() && length > 0, CHIP_ERROR_INVALID_ARGUMENT);
-        }
-    }
-
-    DeviceLayer::PlatformMgr().LockChipStack();
-    CHIP_ERROR err = mCommissioning.Start(std::move(request), std::move(done));
-    DeviceLayer::PlatformMgr().UnlockChipStack();
-    return err;
-}
-
 void Controller::SetNodeListener(NodeListener & listener)
 {
     mSubscriptions.Init(mCommissioner, listener);
 }
 
-CHIP_ERROR Controller::Subscribe(uint64_t node)
+void Controller::SendCommand(const NodeCommand & command, ResultCallback done)
 {
-    return mSubscriptions.Add(node);
+    CHIP_ERROR err = m2m::SendCommand(mCommissioner, command, [done](CHIP_ERROR error) { done(ErrorText(error)); });
+    if (err != CHIP_NO_ERROR)
+    {
+        done(ErrorText(err));
+    }
 }
 
-CHIP_ERROR Controller::Send(const NodeCommand & command, std::function<void(CHIP_ERROR)> done)
+void Controller::Commission(CommissionRequest request, std::function<void(const std::string & error, uint64_t node)> done)
 {
-    return SendCommand(mCommissioner, command, std::move(done));
+    // 读 OTBR 可能阻塞几秒,不能在 Matter 线程做。
+    std::thread([this, request = std::move(request), done = std::move(done)]() mutable {
+        std::vector<uint8_t> dataset;
+        if (request.network == CommissionNetwork::kAuto || request.network == CommissionNetwork::kThread)
+        {
+            std::string hex = std::move(request.threadDatasetHex);
+            if (hex.empty())
+            {
+                ReadOtbrActiveDataset(hex);
+            }
+            dataset.resize(hex.size() / 2);
+            const size_t length = Encoding::HexToBytes(hex.data(), hex.size(), dataset.data(), dataset.size());
+            if (length != dataset.size() || (hex.size() % 2) != 0)
+            {
+                Log(LogLevel::kWarning, "ignoring malformed Thread dataset");
+                dataset.clear();
+            }
+        }
+
+        DeviceLayer::PlatformMgr().LockChipStack();
+        if (request.network == CommissionNetwork::kThread && dataset.empty())
+        {
+            done("no Thread dataset stored; set it first", 0);
+        }
+        else
+        {
+            CHIP_ERROR err = mCommissioning.Start(std::move(request), std::move(dataset),
+                                                  [done](CHIP_ERROR error, NodeId node) { done(ErrorText(error), node); });
+            if (err != CHIP_NO_ERROR)
+            {
+                done(ErrorText(err), 0);
+            }
+        }
+        DeviceLayer::PlatformMgr().UnlockChipStack();
+    }).detach();
+}
+
+void Controller::Subscribe(uint64_t node)
+{
+    CHIP_ERROR err = mSubscriptions.Add(node);
+    if (err != CHIP_NO_ERROR)
+    {
+        Log(LogLevel::kError, "cannot subscribe to node %llu: %s", static_cast<unsigned long long>(node), err.AsString());
+    }
+}
+
+void Controller::RemoveNode(uint64_t node, bool tryDevice, ResultCallback done)
+{
+    mSubscriptions.Remove(node);
+    if (!tryDevice)
+    {
+        done("");
+        return;
+    }
+    // 只把本程序的 Fabric 从设备上移除,设备上其他管理员不受影响。
+    auto * context = new FabricRemoval(mCommissioner, std::move(done));
+    CHIP_ERROR err = context->remover.RemoveCurrentFabric(node, &context->callback);
+    if (err != CHIP_NO_ERROR)
+    {
+        context->done(ErrorText(err));
+        delete context;
+    }
+}
+
+void Controller::Interview(uint64_t node, ResultCallback done)
+{
+    // 重新建立订阅,设备会发一次完整报告。
+    mSubscriptions.Remove(node);
+    CHIP_ERROR err = mSubscriptions.Add(node);
+    done(ErrorText(err));
+}
+
+void Controller::WriteNodeLabel(uint64_t node, const std::string & name, ResultCallback done)
+{
+    CHIP_ERROR err = WithConnectedDevice(
+        mCommissioner, node,
+        [name, done](Messaging::ExchangeManager &, const SessionHandle & session) {
+            using NodeLabel = app::Clusters::BasicInformation::Attributes::NodeLabel::TypeInfo;
+            CHIP_ERROR writeError = chip::Controller::WriteAttribute<NodeLabel>(
+                session, kRootEndpointId, CharSpan(name.data(), name.size()),
+                [done](const app::ConcreteAttributePath &) { done(""); },
+                [done](const app::ConcreteAttributePath *, CHIP_ERROR error) { done(ErrorText(error)); });
+            if (writeError != CHIP_NO_ERROR)
+            {
+                done(ErrorText(writeError));
+            }
+        },
+        [done](CHIP_ERROR error) { done(ErrorText(error)); });
+    if (err != CHIP_NO_ERROR)
+    {
+        done(ErrorText(err));
+    }
+}
+
+void Controller::OpenCommissioningWindow(
+    uint64_t node, std::function<void(const std::string & error, const std::string & manualCode, const std::string & qrCode)> done)
+{
+    uint16_t discriminator = 0;
+    CHIP_ERROR err         = Crypto::DRBG_get_bytes(reinterpret_cast<uint8_t *>(&discriminator), sizeof(discriminator));
+    if (err != CHIP_NO_ERROR)
+    {
+        done(ErrorText(err), "", "");
+        return;
+    }
+    discriminator &= 0x0FFF;
+
+    auto * context = new WindowOpening(mCommissioner, std::move(done));
+    err            = context->opener.OpenCommissioningWindow(chip::Controller::CommissioningWindowPasscodeParams()
+                                                      .SetNodeId(node)
+                                                      .SetTimeout(kShareWindowSeconds)
+                                                      .SetIteration(kShareWindowIterations)
+                                                      .SetDiscriminator(discriminator)
+                                                      .SetSetupPIN(NullOptional)
+                                                      .SetSalt(NullOptional)
+                                                      .SetReadVIDPIDAttributes(true)
+                                                      .SetCallback(&context->callback),
+                                                  context->payload);
+    if (err != CHIP_NO_ERROR)
+    {
+        context->done(ErrorText(err), "", "");
+        delete context;
+    }
 }
 
 void Controller::Shutdown()

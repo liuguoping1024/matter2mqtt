@@ -62,7 +62,7 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 | PAA 信任库 | 内置 PAA 快照(只读,随软件安装),离线即可配网;M2 起联网后台从 DCL 同步增删,不阻塞配网;另可用 `--paa-root-cert-dir` 追加。不带则商用设备在证书校验一步失败。详见 `plan.md` | 已确认 |
 | MQTT 接口范围 | 现有 bridge 的 MQTT 只是其 WebSocket 接口的子集。M1 只做现有 13 个命令(线级兼容);M2、M3 按 `reference.md` 的对比补充 | 已确认 |
 | 状态上报 | 设备报告只在属性值变化时转成 MQTT 发布(实测 Wi-Fi 设备把订阅 MaxInterval 压到 2 s) | M0 |
-| Thread 凭据 | 默认从本机 OTBR REST 读取 active dataset;`thread_dataset` 命令可覆盖 | 已确认 |
+| 配网凭据 | Thread:默认从本机 OTBR REST 读 active dataset。Wi-Fi:默认读本机当前连接的网络(`nmcli`,产品 Buildroot 也有),读到后存入设备库下次直接用(换 Wi-Fi 要恢复出厂,不会过期);没有 `nmcli` 或没连 Wi-Fi 时每 60 s 重查,并在 `bridge/info` 的 `wifi` 字段告诉前端原因。`thread_dataset`、`wifi_*` 命令或配置文件明确指定时覆盖。密码明文存在 600 权限的设备库(与现有 bridge 相同),不打日志 | 已确认 |
 | 内核 | 产品线固定 Amlogic 5.4,不升级 | 已确认 |
 | 分层 | Matter 层 / Device Model 层 / MQTT 层,互不越界 | openai |
 | 数据模型 | Friendly 层先手写覆盖现有 11 个 cluster,行为对齐 `mqtt_api.md`;Raw 层(通用读写)后做,可表驱动 | 已调整 |
@@ -166,8 +166,8 @@ Hub 上 supervisor(自研,Buildroot 产品版同一份,源码可改)用 BLE 做 
   - [x] 实测 chip-tool(3 个设备)的 PSS:38.5 MB。
   - [x] `GET /node/dataset/active` 带 `Accept: text/plain` 返回十六进制 TLV。
 - M1: 原生 daemon:Controller 初始化、持久化、BLE+Wi-Fi+Thread 配网、读/写/订阅;覆盖现有 11 个 cluster(OnOff、LevelControl、ColorControl、照度、温度、湿度、占用、BooleanState、PowerSource、OTA Requestor、BasicInformation);发布 MQTT,与 `mqtt_api.md` 线级兼容。
-- M2: availability、`device/*` 管理命令、配置文件、Buildroot package、两档内存验收(1G / 512M)。
-- M3: 更多 cluster(门锁、窗帘、温控)、Raw 层、OTA、Group、ICD、多 Fabric、Bridged Node、friendly_name 与名字回绑、Dashboard(独立 MQTT 客户端)。
+- M2: OTA(提前自 M3)、availability、`device/*` 管理命令、配置文件、Buildroot package、两档内存验收(1G / 512M)。
+- M3: 更多 cluster(门锁、窗帘、温控)、Raw 层、Group、ICD、多 Fabric、Bridged Node、friendly_name 与名字回绑、Dashboard(独立 MQTT 客户端)。
 
 ## 风险与约束
 

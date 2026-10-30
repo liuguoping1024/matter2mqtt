@@ -119,6 +119,11 @@ void NodeSubscription::OnReportEnd()
     mListener.OnReportEnd(mNode);
 }
 
+void NodeSubscription::NotifySubscriptionStillActive(const ReadClient &)
+{
+    mListener.OnKeepAlive(mNode);
+}
+
 void NodeSubscription::OnSubscriptionEstablished(SubscriptionId)
 {
     uint16_t floorSeconds   = 0;

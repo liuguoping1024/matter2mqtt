@@ -47,8 +47,8 @@ const OptionDef kOptions[] = {
     { kMqttUrlOption, "MQTT_URL", false, "mqtt://127.0.0.1:1883", "Broker URL, credentials go in the config file" },
     { "mqtt-prefix", "MQTT_PREFIX", false, "matter2mqtt", "Topic prefix" },
     { "mqtt-client-id", "MQTT_CLIENT_ID", false, "matter2mqtt", "MQTT client id" },
-    { "dev-commission", "DEV_COMMISSION", false, "", "Development only: commission this code at startup" },
-    { "dev-network", "DEV_NETWORK", false, "auto", "Development only: auto, wifi, thread, network-only" },
+    { "homeassistant-discovery", "HOMEASSISTANT_DISCOVERY", true, "false", "Publish Home Assistant MQTT discovery" },
+    { "commission-ui-topics", "COMMISSION_UI_TOPICS", true, "false", "Publish retained commissioning UI topics" },
 };
 
 // 只能写在配置文件里的键。
@@ -268,7 +268,9 @@ bool Convert(const ValueMap & values, Options & options)
         return false;
     }
     options.bluetoothAdapter = static_cast<uint32_t>(number);
-    if (!ParseBool("enable-test-net-dcl", Lookup(values, "enable-test-net-dcl"), options.enableTestNetDcl))
+    if (!ParseBool("enable-test-net-dcl", Lookup(values, "enable-test-net-dcl"), options.enableTestNetDcl) ||
+        !ParseBool("homeassistant-discovery", Lookup(values, "homeassistant-discovery"), options.homeassistantDiscovery) ||
+        !ParseBool("commission-ui-topics", Lookup(values, "commission-ui-topics"), options.commissionUiTopics))
     {
         return false;
     }
@@ -287,8 +289,6 @@ bool Convert(const ValueMap & values, Options & options)
     options.mqttPassword       = Lookup(values, "mqtt-password");
     options.wifiSsid           = Lookup(values, "wifi-ssid");
     options.wifiPassword       = Lookup(values, "wifi-password");
-    options.devCommission      = Lookup(values, "dev-commission");
-    options.devNetwork         = Lookup(values, "dev-network");
 
     LogLevel level;
     if (!ParseLogLevel(options.logLevel.c_str(), level))

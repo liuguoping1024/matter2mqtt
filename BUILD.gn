@@ -2,6 +2,14 @@ import("//build_overrides/build.gni")
 import("//build_overrides/chip.gni")
 import("${build_root}/config/linux/pkg_config.gni")
 
+pkg_config("cjson") {
+  packages = [ "libcjson" ]
+}
+
+pkg_config("mosquitto") {
+  packages = [ "libmosquitto" ]
+}
+
 pkg_config("sqlite") {
   packages = [ "sqlite3" ]
 }
@@ -17,6 +25,8 @@ config("includes") {
 # 不依赖 CHIP。
 source_set("common") {
   sources = [
+    "src/common/HostWifi.cpp",
+    "src/common/HostWifi.h",
     "src/common/Log.cpp",
     "src/common/Log.h",
     "src/common/Options.cpp",
@@ -60,24 +70,40 @@ source_set("matter") {
 
 source_set("model") {
   sources = [
+    "src/model/ColorMath.cpp",
+    "src/model/ColorMath.h",
     "src/model/DeviceModel.cpp",
     "src/model/DeviceModel.h",
+    "src/model/DeviceState.cpp",
+    "src/model/DeviceState.h",
     "src/model/NodeRegistry.cpp",
     "src/model/NodeRegistry.h",
+    "src/model/SetCommands.cpp",
+    "src/model/SetCommands.h",
   ]
   public_deps = [ ":common" ]
   configs += [ ":sqlite" ]
+  public_configs = [ ":cjson" ]
+}
+
+source_set("mqtt") {
+  sources = [
+    "src/mqtt/Bridge.cpp",
+    "src/mqtt/Bridge.h",
+    "src/mqtt/Discovery.cpp",
+    "src/mqtt/Discovery.h",
+    "src/mqtt/MqttClient.cpp",
+    "src/mqtt/MqttClient.h",
+  ]
+  public_deps = [ ":model" ]
+  configs += [ ":mosquitto" ]
 }
 
 executable("matter2mqtt") {
-  sources = [
-    "src/DevConsole.cpp",
-    "src/DevConsole.h",
-    "src/main.cpp",
-  ]
+  sources = [ "src/main.cpp" ]
   deps = [
     ":matter",
-    ":model",
+    ":mqtt",
   ]
   output_dir = root_out_dir
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "NodeEvents.h"
+
 #include <controller/CHIPDeviceController.h>
 #include <lib/core/CHIPPersistentStorageDelegate.h>
 #include <system/SystemClock.h>
@@ -10,23 +12,6 @@
 
 namespace m2m {
 
-enum class CommissionNetwork
-{
-    kAuto,        // 提供所有已有凭据,由设备支持的网络决定
-    kWifi,        // 只提供 Wi-Fi 凭据
-    kThread,      // 只提供 Thread dataset
-    kNetworkOnly, // 设备已在网络上(如多管理员),不用 BLE,不提供凭据
-};
-
-struct CommissionRequest
-{
-    std::string code;
-    CommissionNetwork network = CommissionNetwork::kAuto;
-    std::string wifiSsid;
-    std::string wifiPassword;
-    std::vector<uint8_t> threadDataset;
-};
-
 // 一次只处理一个配网。除 Init 外都在 Matter 线程(或持 LockChipStack)调用。
 class Commissioning : public chip::Controller::DevicePairingDelegate
 {
@@ -36,7 +21,8 @@ public:
     CHIP_ERROR Init(chip::Controller::DeviceCommissioner & commissioner, chip::PersistentStorageDelegate & storage,
                     const std::string & fabricLabel);
 
-    CHIP_ERROR Start(CommissionRequest request, DoneCallback done);
+    // threadDataset 已由调用者解析;request.threadDatasetHex 不再使用。
+    CHIP_ERROR Start(CommissionRequest request, std::vector<uint8_t> threadDataset, DoneCallback done);
 
     // DevicePairingDelegate
     void OnPairingComplete(CHIP_ERROR error) override;
@@ -67,6 +53,7 @@ private:
     unsigned mAttempt = 0;
     chip::NodeId mNodeId = chip::kUndefinedNodeId;
     CommissionRequest mRequest;
+    std::vector<uint8_t> mThreadDataset;
     DoneCallback mDone;
 
     chip::Callback::Callback<chip::OnDeviceConnected> mOnConnected;

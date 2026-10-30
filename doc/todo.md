@@ -16,7 +16,7 @@
 ## M1 遗留
 
 - [ ] 连续运行 24 小时看 PSS 是否增长(第 4 步完成后做)。
-- [ ] `lastReport` 没算空心跳:要接 `NotifySubscriptionStillActive`,否则状态是否过期判断不准。
+- [ ] 与现有 bridge 逐条对比 topic 和 payload(需要同时跑 matterjs-server)。
 - [ ] 电池设备的订阅参数(ceiling 600 s,ICD floor 0),需要测试设备。
 
 ## 工程

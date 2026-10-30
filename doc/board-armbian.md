@@ -70,13 +70,9 @@ Host 192.168.66.8
     HostKeyAlgorithms +ssh-ed25519,rsa-sha2-512,rsa-sha2-256
 ```
 
-x300w 与开发板之间走 Wi-Fi(`wlp3s0`),1200 字节以内不丢包,1400 字节丢 30%~50%,TCP 传大文件会卡住。只对这一个地址限制 MTU(重启后失效,卡住时先看这条路由还在不在):
+x300w 与开发板之间走 Wi-Fi(`wlp3s0`),链路一阵一阵地丢包(同一时段 600 字节可能丢 60%,过一会儿 1400 字节又不丢),大文件传输常卡住。`scripts/deploy.sh` 用 rsync 断点续传加校验和,不会换上半截程序;卡住时等一会儿重试。
 
-```
-ip route add 192.168.66.8/32 dev wlp3s0 src 192.168.66.216 mtu lock 1200
-```
-
-M0 的 chip-tool、PAA 与配网数据在 `/root/m0/`,见 `m0.md`。M1 测试用的存储目录是 `/root/m1/data`,三台灯已配到其中的 Fabric(node 1、2、3)。
+M0 的 chip-tool、PAA 与配网数据在 `/root/m0/`,见 `m0.md`。M1 测试用的存储目录是 `/root/m1/data`,三台灯已配到其中的 Fabric(node 1、2、5,5 号就是原来的 3 号灯)。测试配置 `data/config.yaml` 用前缀 `m2mdev`,库里存的 Wi-Fi 凭据是假的,测 BLE 前要重设。
 
 开发板同时用于开发 supervisor,VS Code Remote 与 Claude Code 常驻,不要断开或结束它们。
 

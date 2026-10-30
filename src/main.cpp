@@ -1,16 +1,44 @@
-#include "DevConsole.h"
 #include "common/Log.h"
 #include "common/Options.h"
 #include "matter/Controller.h"
 #include "model/DeviceModel.h"
+#include "mqtt/Bridge.h"
 
 #include <lib/core/CHIPError.h>
 #include <platform/CHIPDeviceLayer.h>
 
+#include <atomic>
 #include <csignal>
+#include <functional>
 #include <pthread.h>
+#include <unistd.h>
 
 using namespace m2m;
+
+namespace {
+
+std::atomic<bool> sRestartRequested{ false };
+
+void RunPosted(intptr_t context)
+{
+    auto * work = reinterpret_cast<std::function<void()> *>(context);
+    (*work)();
+    delete work;
+}
+
+// MQTT 线程不直接碰 SDK,把工作投递到 Matter 线程。
+void PostToMatterThread(std::function<void()> work)
+{
+    auto * heapWork = new std::function<void()>(std::move(work));
+    CHIP_ERROR err  = chip::DeviceLayer::PlatformMgr().ScheduleWork(RunPosted, reinterpret_cast<intptr_t>(heapWork));
+    if (err != CHIP_NO_ERROR)
+    {
+        Log(LogLevel::kError, "cannot post work to the Matter thread: %s", err.AsString());
+        delete heapWork;
+    }
+}
+
+} // namespace
 
 int main(int argc, char * argv[])
 {
@@ -57,13 +85,22 @@ int main(int argc, char * argv[])
         return 1;
     }
     controller.SetNodeListener(model);
+
+    // bridge/request/restart:正常退出后返回非 0,由 systemd 的 Restart=on-failure 拉起。
+    Bridge bridge(options, controller, model, PostToMatterThread, [] {
+        sRestartRequested = true;
+        kill(getpid(), SIGTERM);
+    });
+    model.SetObserver(&bridge);
+    if (!bridge.Start())
+    {
+        controller.Shutdown();
+        return 1;
+    }
+
     for (uint64_t node : model.Nodes())
     {
-        err = controller.Subscribe(node);
-        if (err != CHIP_NO_ERROR)
-        {
-            Log(LogLevel::kError, "cannot subscribe to node %llu: %s", static_cast<unsigned long long>(node), err.AsString());
-        }
+        controller.Subscribe(node);
     }
 
     // Matter 线程。之后对 SDK 的调用都要经 ScheduleWork 或 LockChipStack。
@@ -71,52 +108,21 @@ int main(int argc, char * argv[])
     if (err != CHIP_NO_ERROR)
     {
         Log(LogLevel::kError, "cannot start event loop: %s", err.AsString());
+        bridge.Stop();
         controller.Shutdown();
         return 1;
     }
-
-    if (!options.devCommission.empty())
-    {
-        CommissionNetwork network = CommissionNetwork::kAuto;
-        if (options.devNetwork == "wifi")
-        {
-            network = CommissionNetwork::kWifi;
-        }
-        else if (options.devNetwork == "thread")
-        {
-            network = CommissionNetwork::kThread;
-        }
-        else if (options.devNetwork == "network-only")
-        {
-            network = CommissionNetwork::kNetworkOnly;
-        }
-        err = controller.Commission(options.devCommission, network, [&controller, &model](CHIP_ERROR error, chip::NodeId node) {
-            if (error == CHIP_NO_ERROR && model.AddNode(node))
-            {
-                CHIP_ERROR subscribeError = controller.Subscribe(node);
-                if (subscribeError != CHIP_NO_ERROR)
-                {
-                    Log(LogLevel::kError, "cannot subscribe to node: %s", subscribeError.AsString());
-                }
-            }
-        });
-        if (err != CHIP_NO_ERROR)
-        {
-            Log(LogLevel::kError, "cannot start commissioning: %s", err.AsString());
-        }
-    }
-
-    StartDevConsole(controller, model);
 
     int signal = 0;
     sigwait(&signals, &signal);
     Log(LogLevel::kInfo, "received signal %d, shutting down", signal);
 
+    bridge.Stop();
     err = chip::DeviceLayer::PlatformMgr().StopEventLoopTask();
     if (err != CHIP_NO_ERROR)
     {
         Log(LogLevel::kError, "cannot stop event loop: %s", err.AsString());
     }
     controller.Shutdown();
-    return 0;
+    return sRestartRequested ? 1 : 0;
 }

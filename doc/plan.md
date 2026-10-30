@@ -52,13 +52,24 @@
   - 库:libmosquitto、cJSON,产品 sysroot 与开发板都有。mosquitto 回调线程只投递,由 Matter 线程处理;投递函数由 main 注入,`mqtt/` 不 include CHIP 头文件。
   - 分层:`mqtt/` 放连接、topic、bridge 命令;`model/` 放状态转换(`DeviceState.ts`)、`set` 解析(`SetCommands.ts`、`MoveStepCommands.ts`、`ColorInput.ts`)、颜色换算(`ColorMath.ts`)。`NodeCommand` 移到不依赖 CHIP 的头文件,并补上 move/step/enhanced 系列命令。
   - 保留的行为:每次(重)连接重发全部 retained;设备消失时清 retained;`bridge/response` 回显 `transaction`;裸值 payload 保留原始数字;多 endpoint 同名属性才加 `_<endpoint>`;`set` 命令顺序为关灯在先、开灯在后。
-  - 与现有 bridge 的差异:MQTT 密码不能写在 URL 里;Wi-Fi 凭据与 Thread dataset 存 SQLite;未存 dataset 时从 OTBR 读。
+  - 与现有 bridge 的差异:MQTT 密码不能写在 URL 里;明确指定的 Wi-Fi 凭据与 Thread dataset 存 SQLite;没指定时 Wi-Fi 读本机当前连接的网络(`nmcli`)并记下来,dataset 每次从 OTBR 读;`bridge/info` 多一个 `wifi` 字段(`configured`、`ssid`、`status`:`ok`、`no_tool`、`not_connected`、`unsupported_security`、`read_failed`),前端据此提醒用户。
   - Wi-Fi 灯每 2 s 一次的空心跳不触发发布,同时要接 `NotifySubscriptionStillActive` 更新最后上报时间。
   - 开发板上用单独的 `--mqtt-prefix` 测试:broker 上还留着旧 bridge 的 `matter2mqtt/#` retained,不要动。
+  - OTA(2026-10-30 决定):`device/ota_update/check`、`update` 在 M1 返回 `not supported yet`,状态里的 `update` 属性照常上报已安装版本与设备升级状态;真正的升级放到 M2。
+  - 结果(2026-10-30,开发板,前缀 `m2mdev`):
+    - 状态、availability、`bridge/*` 发布正常;`set` 的各种写法(JSON、裸值、`/set/<属性>`、`/<endpoint>/set`、HS/XY/hex/色温预设、`transition`、`brightness_step`)都生效;未知属性只记警告。
+    - bridge 命令:配网(走网络)、移除后 retained 清空且设备上只移除本 Fabric、改名、分享(设备窗口确实打开)、interview、`restart`(退出码 1,systemd 拉起)、错误信息、`transaction` 回显都通过。
+    - HA Discovery:22 条实体;关闭开关重启后自动清掉,不碰其他前缀的 retained。
+    - LWT:`kill -9` 后 broker 代发 offline。空闲 30 s 只有 1 条消息(状态真的变了),Wi-Fi 灯的心跳不产生 MQTT 消息。
+    - 3 节点常驻 PSS 约 8 MB(RSS 14 MB),仍属粗测。程序 1.38 MB,产品版 1.34 MB。
+  - 与现有 bridge 的其他差异:`get` 直接发缓存,不再读设备(订阅一直在);只支持 `mqtt://`;`is_bridge` 恒为 false(Bridged Node 在 M3);启动后到订阅建立前的几秒,设备是 `offline`。
+  - 注意:HA 发现的 topic 不带前缀。以 `matter2mqtt` 前缀、开关关闭的状态首次运行时,会清掉旧 bridge 留在 broker 上的发现消息(它们引用同一前缀),需要 HA 的话要打开 `homeassistant-discovery`。
+  - 未测:与现有 bridge 逐条对比(需要同时跑 matterjs-server,约 190 MB,要避开 supervisor 开发);BLE 路径;24 小时运行。
   - 实现顺序:连接与状态发布 → `set`/`get` → bridge 命令 → HA Discovery 与 commission UI topic(默认关)。
 
 ## M2
 
+- OTA:OTA Provider、DCL 查询、`device/ota_update/*`。需要打开服务端交互(`enableServerInteractions`),内存与行为要重新验证。
 - PAA 从 DCL 后台同步、DAC 吊销集,见下文「PAA 证书」。
 - MQTT 接口补充:`bridge/event`、`bridge/health` 与 `health_check`、`backup`、`options`(含日志级别)、状态中的 `last_seen`、`bridge/devices` 中的属性描述(类似 zigbee2mqtt 的 `exposes`)、多管理员(查看/移除设备上的其他 Fabric)、`device/ping`。topic 命名先写设计稿,与现有 bridge 风格一致。
 - availability、`device/*` 管理命令、Buildroot package、两档内存验收(1G / 512M)。

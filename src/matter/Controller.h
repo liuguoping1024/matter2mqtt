@@ -18,7 +18,7 @@
 namespace m2m {
 
 // CHIP 协议栈与 Commissioner。Init 和 Shutdown 在事件循环未运行时调用。
-class Controller
+class Controller : public ControllerApi
 {
 public:
     // 在构造 Controller 之前调用:部分 SDK 对象的构造函数就会打日志。
@@ -27,13 +27,17 @@ public:
     CHIP_ERROR Init(const Options & options);
     void Shutdown();
 
-    // 可在任意线程调用(读 OTBR 时会阻塞),完成后在 Matter 线程回调 done。
-    CHIP_ERROR Commission(const std::string & code, CommissionNetwork network, Commissioning::DoneCallback done);
-
-    // 以下在 Matter 线程(或持 LockChipStack)调用。
     void SetNodeListener(NodeListener & listener);
-    CHIP_ERROR Subscribe(uint64_t node);
-    CHIP_ERROR Send(const NodeCommand & command, std::function<void(CHIP_ERROR)> done);
+
+    // ControllerApi
+    void SendCommand(const NodeCommand & command, ResultCallback done) override;
+    void Commission(CommissionRequest request, std::function<void(const std::string & error, uint64_t node)> done) override;
+    void Subscribe(uint64_t node) override;
+    void RemoveNode(uint64_t node, bool tryDevice, ResultCallback done) override;
+    void Interview(uint64_t node, ResultCallback done) override;
+    void WriteNodeLabel(uint64_t node, const std::string & name, ResultCallback done) override;
+    void OpenCommissioningWindow(
+        uint64_t node, std::function<void(const std::string & error, const std::string & manualCode, const std::string & qrCode)> done) override;
 
     uint8_t GetFabricIndex() const { return mCommissioner.GetFabricIndex(); }
 
@@ -49,8 +53,6 @@ private:
     CredentialsIssuer mIssuer;
     Commissioning mCommissioning;
     Subscriptions mSubscriptions;
-    std::string mWifiSsid;
-    std::string mWifiPassword;
     PaaTrustStore mTrustStore;
     chip::Controller::DeviceCommissioner mCommissioner;
     bool mStackInitialized        = false;

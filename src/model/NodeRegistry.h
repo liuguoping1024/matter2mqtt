@@ -19,6 +19,10 @@ public:
     bool Remove(uint8_t fabricIndex, uint64_t node);
     bool List(uint8_t fabricIndex, std::vector<uint64_t> & nodes);
 
+    // 配置项(Wi-Fi 凭据、Thread dataset)。没有时返回空字符串。
+    std::string GetSetting(const std::string & key) const;
+    bool SetSetting(const std::string & key, const std::string & value);
+
 private:
     sqlite3 * mDatabase = nullptr;
 };

@@ -62,13 +62,13 @@ CHIP_ERROR Commissioning::AllocateNodeId(NodeId & nodeId)
     return mStorage->SyncSetKeyValue(kNextNodeIdStorageKey, buffer, sizeof(buffer));
 }
 
-CHIP_ERROR Commissioning::Start(CommissionRequest request, DoneCallback done)
+CHIP_ERROR Commissioning::Start(CommissionRequest request, std::vector<uint8_t> threadDataset, DoneCallback done)
 {
     VerifyOrReturnError(mCommissioner != nullptr, CHIP_ERROR_INCORRECT_STATE);
     VerifyOrReturnError(!mBusy, CHIP_ERROR_BUSY);
     VerifyOrReturnError(!request.code.empty(), CHIP_ERROR_INVALID_ARGUMENT);
     VerifyOrReturnError(request.network != CommissionNetwork::kWifi || !request.wifiSsid.empty(), CHIP_ERROR_INVALID_ARGUMENT);
-    VerifyOrReturnError(request.network != CommissionNetwork::kThread || !request.threadDataset.empty(),
+    VerifyOrReturnError(request.network != CommissionNetwork::kThread || !threadDataset.empty(),
                         CHIP_ERROR_INVALID_ARGUMENT);
 
     NodeId nodeId;
@@ -86,6 +86,7 @@ CHIP_ERROR Commissioning::Start(CommissionRequest request, DoneCallback done)
     mAttempt   = 0;
     mNodeId    = nodeId;
     mRequest   = std::move(request);
+    mThreadDataset = std::move(threadDataset);
     mDone      = std::move(done);
 
     CHIP_ERROR err = StartAttempt();
@@ -114,9 +115,9 @@ CHIP_ERROR Commissioning::StartAttempt()
     }
     if (mRequest.network == CommissionNetwork::kAuto || mRequest.network == CommissionNetwork::kThread)
     {
-        if (!mRequest.threadDataset.empty())
+        if (!mThreadDataset.empty())
         {
-            params.SetThreadOperationalDataset(ByteSpan(mRequest.threadDataset.data(), mRequest.threadDataset.size()));
+            params.SetThreadOperationalDataset(ByteSpan(mThreadDataset.data(), mThreadDataset.size()));
         }
     }
 
@@ -259,6 +260,7 @@ void Commissioning::Finish(CHIP_ERROR error)
 
     // 不保留凭据副本。
     mRequest = CommissionRequest();
+    mThreadDataset.clear();
 
     if (error == CHIP_NO_ERROR)
     {
