@@ -13,6 +13,12 @@
 - [ ] 正式 PSS 验收要用没有其他开发任务的板子:192.168.66.8 同时在开发 supervisor,不能断开 VS Code Remote。
 - [ ] 查明 node 1 第二次配网在 `SendTrustedRootCert` 后 BLE 被断开的原因(日志 `/root/m0/pair2.log`)。
 
+## M1 遗留
+
+- [ ] 真实断电再上电测订阅恢复(需要人拔电)。
+- [ ] 连续运行 24 小时看 PSS 是否增长。
+- [ ] 电池设备的订阅参数(ceiling 600 s,ICD floor 0),需要测试设备。
+
 ## 工程
 
 - [ ] connectedhomeip 改为 git submodule(当前 `third_party/connectedhomeip` 是指向 `CHIP_ROOT` 的软链接)。

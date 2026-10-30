@@ -70,7 +70,15 @@ Host 192.168.66.8
     HostKeyAlgorithms +ssh-ed25519,rsa-sha2-512,rsa-sha2-256
 ```
 
-M0 的 chip-tool、PAA 与配网数据在 `/root/m0/`,见 `m0.md`。
+x300w 与开发板之间走 Wi-Fi(`wlp3s0`),1200 字节以内不丢包,1400 字节丢 30%~50%,TCP 传大文件会卡住。只对这一个地址限制 MTU(重启后失效,卡住时先看这条路由还在不在):
+
+```
+ip route add 192.168.66.8/32 dev wlp3s0 src 192.168.66.216 mtu lock 1200
+```
+
+M0 的 chip-tool、PAA 与配网数据在 `/root/m0/`,见 `m0.md`。M1 测试用的存储目录是 `/root/m1/data`,三台灯已配到其中的 Fabric(node 1、2、3)。
+
+开发板同时用于开发 supervisor,VS Code Remote 与 Claude Code 常驻,不要断开或结束它们。
 
 ## 内存
 

@@ -1,8 +1,11 @@
 #pragma once
 
+#include "Commands.h"
 #include "Commissioning.h"
 #include "CredentialsIssuer.h"
+#include "NodeEvents.h"
 #include "PaaTrustStore.h"
+#include "Subscriptions.h"
 #include "common/Options.h"
 
 #include <controller/CHIPDeviceController.h>
@@ -27,6 +30,13 @@ public:
     // 可在任意线程调用(读 OTBR 时会阻塞),完成后在 Matter 线程回调 done。
     CHIP_ERROR Commission(const std::string & code, CommissionNetwork network, Commissioning::DoneCallback done);
 
+    // 以下在 Matter 线程(或持 LockChipStack)调用。
+    void SetNodeListener(NodeListener & listener);
+    CHIP_ERROR Subscribe(uint64_t node);
+    CHIP_ERROR Send(const NodeCommand & command, std::function<void(CHIP_ERROR)> done);
+
+    uint8_t GetFabricIndex() const { return mCommissioner.GetFabricIndex(); }
+
 private:
     CHIP_ERROR InitCommissioner(const Options & options);
     void LoadTrustStore(const Options & options);
@@ -38,6 +48,7 @@ private:
     chip::Credentials::GroupDataProviderImpl mGroupDataProvider;
     CredentialsIssuer mIssuer;
     Commissioning mCommissioning;
+    Subscriptions mSubscriptions;
     std::string mWifiSsid;
     std::string mWifiPassword;
     PaaTrustStore mTrustStore;

@@ -71,8 +71,8 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 | 持久化 | Fabric/证书走 CHIP `PersistentStorageDelegate`(平台 KVS,写盘带 fsync);CHIP 写死在 `/tmp` 的路径用 `include/CHIPProjectAppConfig.h` 重定向到 `--storage-path`,不改 SDK;设备表/配置走 SQLite;状态缓存在内存;数据放 `/data/matter2mqtt`,控制写频率 | 已调整 |
 | 存量设备 | 不迁移 matter.js 存储,设备重新入网 | 已确认 |
 | 线程模型 | MQTT 回调只投递命令到队列,由 Matter 线程在 `ScheduleWork`/`LockChipStack` 下调用 SDK | claude |
-| 订阅 | 每节点一个多路径订阅,不按 cluster 分别订阅 | claude |
-| 可用性 | 区分:最后已知状态 / 可达性 / 状态是否过期;不因无报告判定离线 | openai |
+| 订阅 | 每节点一个全通配路径的订阅(floor 1 s,ceiling 60 s),不按 cluster 分别订阅,不需要的属性丢弃。规范只保证每个订阅 3 条路径,超过时设备可能拒绝;python-matter-server 与 matter.js 也用通配。自动重订阅的等待封顶 60 s(SDK 默认最长 92 分钟) | 已确认(原定多路径,2026-10-30 改) |
+| 可用性 | 区分:最后已知状态 / 可达性 / 状态是否过期;不因无报告判定离线。订阅断开后 60 s 宽限期内未恢复才判离线(matter.js 做法,它用 3 分钟);启动后从未连上的节点直接判离线 | openai,时长已调整 |
 | 别名 | 第一步 topic 段为 node_id 十进制串(与 `mqtt_api.md` 一致);`device/rename` 只写设备 NodeLabel,不改 topic,暂无独立别名库。能否改用 friendly_name(含重新入网后的名字回绑)后续评估 | 已确认 |
 | 守护进程 | matter2mqtt 与将来的 C/C++ z2m 保持两个独立进程,共用代码放 `common/` 静态库 | 已确认 |
 

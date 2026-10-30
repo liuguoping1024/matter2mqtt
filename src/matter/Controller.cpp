@@ -209,8 +209,24 @@ CHIP_ERROR Controller::Commission(const std::string & code, CommissionNetwork ne
     return err;
 }
 
+void Controller::SetNodeListener(NodeListener & listener)
+{
+    mSubscriptions.Init(mCommissioner, listener);
+}
+
+CHIP_ERROR Controller::Subscribe(uint64_t node)
+{
+    return mSubscriptions.Add(node);
+}
+
+CHIP_ERROR Controller::Send(const NodeCommand & command, std::function<void(CHIP_ERROR)> done)
+{
+    return SendCommand(mCommissioner, command, std::move(done));
+}
+
 void Controller::Shutdown()
 {
+    mSubscriptions.Clear();
     if (mCommissionerInitialized)
     {
         mCommissioner.Shutdown();

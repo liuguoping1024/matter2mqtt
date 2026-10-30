@@ -2,6 +2,10 @@ import("//build_overrides/build.gni")
 import("//build_overrides/chip.gni")
 import("${build_root}/config/linux/pkg_config.gni")
 
+pkg_config("sqlite") {
+  packages = [ "sqlite3" ]
+}
+
 pkg_config("yaml") {
   packages = [ "yaml-0.1" ]
 }
@@ -26,6 +30,8 @@ source_set("matter") {
   sources = [
     "src/matter/BleLock.cpp",
     "src/matter/BleLock.h",
+    "src/matter/Commands.cpp",
+    "src/matter/Commands.h",
     "src/matter/Commissioning.cpp",
     "src/matter/Commissioning.h",
     "src/matter/Controller.cpp",
@@ -35,9 +41,12 @@ source_set("matter") {
     "src/matter/OtbrClient.cpp",
     "src/matter/OtbrClient.h",
     "src/matter/PaaTrustStore.cpp",
+    "src/matter/NodeEvents.h",
     "src/matter/PaaTrustStore.h",
     "src/matter/StoragePaths.cpp",
     "src/matter/StoragePaths.h",
+    "src/matter/Subscriptions.cpp",
+    "src/matter/Subscriptions.h",
   ]
   public_deps = [
     ":common",
@@ -49,9 +58,27 @@ source_set("matter") {
   ]
 }
 
+source_set("model") {
+  sources = [
+    "src/model/DeviceModel.cpp",
+    "src/model/DeviceModel.h",
+    "src/model/NodeRegistry.cpp",
+    "src/model/NodeRegistry.h",
+  ]
+  public_deps = [ ":common" ]
+  configs += [ ":sqlite" ]
+}
+
 executable("matter2mqtt") {
-  sources = [ "src/main.cpp" ]
-  deps = [ ":matter" ]
+  sources = [
+    "src/DevConsole.cpp",
+    "src/DevConsole.h",
+    "src/main.cpp",
+  ]
+  deps = [
+    ":matter",
+    ":model",
+  ]
   output_dir = root_out_dir
 }
 

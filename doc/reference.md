@@ -59,6 +59,18 @@
 
 存储目录下:CHIP 平台与控制器的持久化文件、SQLite 设备库、配置文件。设备库参照 python-matter-server 延迟批量写,Fabric/证书即时写。
 
+## 订阅与可用性
+
+| 项 | python-matter-server | matterjs-server | matter2mqtt |
+|---|---|---|---|
+| 订阅路径 | 全通配属性 + 全部事件 | 全通配 | 全通配属性(M1 不订事件) |
+| 上报间隔 | floor 1 s(ICD 0),ceiling Wi-Fi/Thread 60 s、Thread 休眠设备 600 s | 由 matter.js 决定 | floor 1 s,ceiling 60 s |
+| 判离线 | 重订阅失败 2 次 | Connected 变 Reconnecting 后 3 分钟宽限 | 断开后 60 s 宽限;失败次数不可靠,设备不通时一次 CASE 超时要 80 s |
+| 加速恢复 | mDNS 看到设备时 `TriggerResubscribeIfScheduled` | matter.js 内部处理 | 等待封顶 60 s;mDNS 触发以后再说 |
+| 状态写盘 | 全部属性存 JSON,延迟 120 s | matter.js 存储 | 状态只在内存 |
+
+设备状态的 MQTT 属性转换见 `packages/mqtt-bridge/src/DeviceState.ts`:照度 `10^((v-1)/10000)` 取整;温湿度除以 100 保留 2 位;电量除以 2;色相 0-360、饱和度 0-100、x/y 4 位小数;多个 endpoint 有同名属性时才加 `_<endpoint>`。
+
 ## MQTT 接口差距
 
 现有 bridge 的 MQTT 接口是 WebSocket 接口的子集(其文档「Relation to the WebSocket API」一节),诊断、ACL、绑定、ICD、拓扑、原始读写等只在 WebSocket 上。本项目不做 WebSocket,这些功能若需要,只能在 MQTT 上补。

@@ -1,6 +1,8 @@
+#include "DevConsole.h"
 #include "common/Log.h"
 #include "common/Options.h"
 #include "matter/Controller.h"
+#include "model/DeviceModel.h"
 
 #include <lib/core/CHIPError.h>
 #include <platform/CHIPDeviceLayer.h>
@@ -48,6 +50,22 @@ int main(int argc, char * argv[])
         return 1;
     }
 
+    DeviceModel model;
+    if (!model.Init(options.storagePath, controller.GetFabricIndex()))
+    {
+        controller.Shutdown();
+        return 1;
+    }
+    controller.SetNodeListener(model);
+    for (uint64_t node : model.Nodes())
+    {
+        err = controller.Subscribe(node);
+        if (err != CHIP_NO_ERROR)
+        {
+            Log(LogLevel::kError, "cannot subscribe to node %llu: %s", static_cast<unsigned long long>(node), err.AsString());
+        }
+    }
+
     // Matter 线程。之后对 SDK 的调用都要经 ScheduleWork 或 LockChipStack。
     err = chip::DeviceLayer::PlatformMgr().StartEventLoopTask();
     if (err != CHIP_NO_ERROR)
@@ -72,12 +90,23 @@ int main(int argc, char * argv[])
         {
             network = CommissionNetwork::kNetworkOnly;
         }
-        err = controller.Commission(options.devCommission, network, [](CHIP_ERROR, chip::NodeId) {});
+        err = controller.Commission(options.devCommission, network, [&controller, &model](CHIP_ERROR error, chip::NodeId node) {
+            if (error == CHIP_NO_ERROR && model.AddNode(node))
+            {
+                CHIP_ERROR subscribeError = controller.Subscribe(node);
+                if (subscribeError != CHIP_NO_ERROR)
+                {
+                    Log(LogLevel::kError, "cannot subscribe to node: %s", subscribeError.AsString());
+                }
+            }
+        });
         if (err != CHIP_NO_ERROR)
         {
             Log(LogLevel::kError, "cannot start commissioning: %s", err.AsString());
         }
     }
+
+    StartDevConsole(controller, model);
 
     int signal = 0;
     sigwait(&signals, &signal);
