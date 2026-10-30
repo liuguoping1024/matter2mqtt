@@ -8,14 +8,14 @@
 - `doc/board-armbian.md`:开发板实测环境。
 - `doc/m0.md`:M0 验证记录(chip-tool 编译、配网、订阅、PSS、BLE 共存调研)。
 - `doc/todo.md`:待办。
+- `doc/claude.md`、`doc/openai.md`、`doc/deepseek.md`:形成决议前的顾问意见,只作背景。
+- 线级兼容的 MQTT 接口规范不在本仓库:[thirdreality/matterjs-server](https://github.com/thirdreality/matterjs-server/tree/tr/feature/mqtt-bridge) 的 `tr/feature/mqtt-bridge` 分支 `docs/mqtt_api.md`(英文版为准)。该接口参照 zigbee2mqtt,只在配网、凭据等 zigbee2mqtt 没有的地方自行定义。
 
 ## 编译
 
 - `TARGET=armbian|buildroot scripts/build.sh`:编 matter2mqtt,输出 `out/<TARGET>/`。
 - `TARGET=armbian|buildroot scripts/build-chip-tool.sh`:编 chip-tool。
 - 工具链与路径见 `scripts/toolchain.sh`;CHIP 源码默认 `/root/project/chip-build/src`(v1.6.1.0,已 bootstrap),产品 SDK 默认 `/root/linuxbox/sdk_a113x_2025r1`。
-- `doc/claude.md`、`doc/openai.md`、`doc/deepseek.md`:形成决议前的顾问意见,只作背景。
-- 线级兼容的 MQTT 接口规范不在本仓库:[thirdreality/matterjs-server](https://github.com/thirdreality/matterjs-server/tree/tr/feature/mqtt-bridge) 的 `tr/feature/mqtt-bridge` 分支 `docs/mqtt_api.md`(英文版为准)。该接口参照 zigbee2mqtt,只在配网、凭据等 zigbee2mqtt 没有的地方自行定义。
 
 ## 规则
 
