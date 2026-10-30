@@ -1,0 +1,104 @@
+# 实施计划
+
+2026-10-30 制定。决议见 `architecture.md`,参考项目对比见 `reference.md`。每一步都在开发板上跑通、验收后再进入下一步。
+
+## M1
+
+### 第 1 步:启动参数、Controller 初始化、持久化
+
+- 启动参数、环境变量、配置文件,见下文「启动参数」。
+- 初始化 CHIP 协议栈与 Commissioner;Fabric 默认 Vendor ID 4939、Fabric ID 2、标签 `hubv3`。
+- 运营证书签发参照 chip-tool 的 `ExampleOperationalCredentialsIssuer`,根 CA 密钥存于存储目录(备份见 M2)。
+- PAA 信任库:内置目录 + `--paa-root-cert-dir`,见下文「PAA 证书」。M1 只用本地证书,不联网。
+- 验收:首次启动生成 Fabric;重启后 Fabric ID、compressed fabric id 不变;存储目录之外不写文件;测一次空载 PSS。
+
+### 第 2 步:配网
+
+- BLE + Wi-Fi、BLE + Thread、on-network(`network_only`)。
+- Wi-Fi 凭据来自配置;Thread dataset 默认从 OTBR REST 读取(`GET /node/dataset/active`,`Accept: text/plain`)。
+- BLE 配网失败自动重试(M0 遇到过一次中途断开)。
+- BLE 锁:先实现接口,supervisor 未支持前恒为成功;见 `architecture.md`「BLE 共存」。
+- 在 MQTT 接入前,用临时的命令行入口触发配网,仅供开发。
+- 验收:把 M0 的三台灯配到本程序的 Fabric。它们现在在 chip-tool 的 Fabric 上,可以用 chip-tool `pairing open-commissioning-window` 开配网窗口,本程序作为第二个管理员加入,不必恢复出厂,同时验证了多管理员。
+
+### 第 3 步:读写与订阅
+
+- 每节点一个多路径订阅,覆盖已知 cluster;断线后自动重订阅。
+- 状态缓存;属性值变化时才向上通知(Wi-Fi 灯每 2 s 一次报告)。
+- 命令:OnOff、LevelControl、ColorControl。
+- 可用性:区分最后已知状态、可达性、状态是否过期。
+- 验收:三台灯开关、调光、调色;设备断电再上电后订阅自动恢复;连续运行 24 小时 PSS 不增长。
+
+### 第 4 步:MQTT
+
+- MQTT 客户端用 libmosquitto(产品 Buildroot 已有 2.0.x)。
+- topic、13 个 bridge 命令、11 个 cluster 的属性转换,与 `mqtt_api.md` 线级兼容。
+- LWT、retained、`transaction` 回显;HA Discovery 与 commission UI topic 由配置开关控制,默认关。
+- 验收:同一批设备,本程序与现有 matterjs-server bridge 各发布一遍,用 `mosquitto_sub -v` 录下来逐条对比 topic 与 payload。
+
+## M2
+
+- PAA 从 DCL 后台同步、DAC 吊销集,见下文「PAA 证书」。
+- MQTT 接口补充:`bridge/event`、`bridge/health` 与 `health_check`、`backup`、`options`(含日志级别)、状态中的 `last_seen`、`bridge/devices` 中的属性描述(类似 zigbee2mqtt 的 `exposes`)、多管理员(查看/移除设备上的其他 Fabric)、`device/ping`。topic 命名先写设计稿,与现有 bridge 风格一致。
+- availability、`device/*` 管理命令、Buildroot package、两档内存验收(1G / 512M)。
+- supervisor 加 BLE 锁后联调,并做 BLE 并发实测(`todo.md`)。
+
+## M3
+
+分组、绑定、OTA 定时与中止、Thread 拓扑(`networkmap`)、Raw 层(原始读写/命令)、ICD、更多 cluster(门锁、窗帘、温控)、Bridged Node、friendly_name、Dashboard。
+
+## 启动参数
+
+参数名与语义沿用 python-matter-server / matterjs-server。每个参数有同名环境变量(大写下划线)。优先级:命令行 > 环境变量 > 配置文件 > 默认值。MQTT 用户名密码只能写在配置文件里。
+
+| 参数 | 环境变量 | 默认 |
+|---|---|---|
+| `--config` | `CONFIG` | `<storage-path>/config.yaml`,不存在则跳过 |
+| `--storage-path` | `STORAGE_PATH` | `/data/matter2mqtt` |
+| `--vendorid` | `VENDOR_ID` | `4939` |
+| `--fabricid` | `FABRIC_ID` | `2` |
+| `--default-fabric-label` | `DEFAULT_FABRIC_LABEL` | `hubv3` |
+| `--log-level` | `LOG_LEVEL` | `info` |
+| `--log-level-sdk` | `LOG_LEVEL_SDK` | `error` |
+| `--log-file` | `LOG_FILE` | 无(输出到 stderr,由 journald 收集) |
+| `--primary-interface` | `PRIMARY_INTERFACE` | 无 |
+| `--bluetooth-adapter` | `BLUETOOTH_ADAPTER` | `0` |
+| `--paa-root-cert-dir` | `PAA_ROOT_CERT_DIR` | 无(内置目录总是加载) |
+| `--enable-test-net-dcl` | `ENABLE_TEST_NET_DCL` | 关 |
+| `--mqtt-url` | `MQTT_URL` | `mqtt://127.0.0.1:1883`,不带密码 |
+| `--mqtt-prefix` | `MQTT_PREFIX` | `matter2mqtt` |
+| `--mqtt-client-id` | `MQTT_CLIENT_ID` | `matter2mqtt` |
+
+配置文件格式倾向 YAML(与 zigbee2mqtt 的 `configuration.yaml` 一致;产品 Buildroot 已有 libyaml),实现时确认。
+
+## 存储
+
+`--storage-path` 下:
+
+| 内容 | 写入时机 |
+|---|---|
+| CHIP 平台与控制器持久化(Fabric、NOC、密钥、计数器) | 即时 |
+| SQLite 设备库(节点、名称、上次的结构信息) | 参照 python-matter-server,改动后延迟批量写 |
+| `paa/`:从 DCL 下载的 PAA(M2) | 同步时 |
+| `config.yaml`(可选) | 不写,只读 |
+
+状态缓存只在内存。文件名实现时定。
+
+## PAA 证书
+
+目标:不联网也能给商用设备配网(类似 iPhone;Android 要临时下载证书,实验室网络不好时没法用)。联网时再自动更新。
+
+信任库由以下几部分合并而成:
+
+| 来源 | 位置 | 说明 |
+|---|---|---|
+| 内置 | 安装目录,如 `/usr/share/matter2mqtt/paa/production/`(只读) | 打包时放入最新快照。随软件安装,恢复出厂也不丢 |
+| 内置 test-net | `/usr/share/matter2mqtt/paa/test/` | 仅 `--enable-test-net-dcl` 时加载,开发设备用 |
+| 下载 | `<storage-path>/paa/`(可写) | M2:后台从 DCL 同步 |
+| 用户指定 | `--paa-root-cert-dir` | 例如实验室自己的测试 PAA |
+
+- 内置快照:编译服务器上用 CHIP 的 `credentials/fetch_paa_certs_from_dcl.py` 从 DCL 拉取;拉不到时用 CHIP 仓库自带的快照(v1.6.1.0 为 75 个,2026-07-09)。直接装成只读目录,不必压缩包首次解压:效果相同,而且少一个首次运行步骤。Armbian 开发板部署时用同样的目录结构打 tar 包。
+- 同步(M2):启动后延迟一段时间再同步,之后每天一次;失败按退避重试;**同步永远不阻塞配网**,离线时只用已有证书。新增的下载;DCL 上被撤销的从下载目录删除,并写入撤销列表,覆盖内置快照中的同名证书。上次成功同步的时间在 `bridge/health` 中可见。
+- DAC 吊销集同样处理:内置用 `credentials/generate_revocation_set.py` 生成的快照,M2 起后台更新。
+- CHIP 自带的 `FileAttestationTrustStore` 只接受一个目录。实现一个信任库类,用 CHIP 的 `LoadAllX509DerCerts` 依次加载上面几个目录,再去掉撤销列表中的证书。
+- CD(Certification Declaration)签名证书 CHIP 已内置,不需要处理。

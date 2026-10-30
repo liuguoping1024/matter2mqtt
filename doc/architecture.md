@@ -54,11 +54,13 @@ Dashboard 以后做,且只作为 MQTT 客户端,不进入本进程。
 | 语言 | C++17,直接链接 libCHIPController。不用 Rust:纯 Rust 实现(如 rs-matter)以设备端为主,控制器侧的 BLE 配网、Thread、设备证书校验不成熟,商用设备兼容性未经验证;用 Rust 包装 C++ SDK 成本高、收益小 | 已确认 |
 | SDK 集成 | git submodule 固定 release(当前 v1.6.1.0),out-of-tree GN 工程,不改 SDK | claude |
 | 起步 | 先用官方 `chip-tool` 在目标板上验证 BLE + Wi-Fi/Thread 入网,再写原生 daemon;不以 chip-tool 子进程作为后端。chip-tool 只作参考(证书签发、存储、PAA 加载等可摘抄),不复用其命令框架 | openai + claude |
-| 构建 | CMake + toolchain 文件 + sysroot 交叉编译;不假设宿主发行版;所有路径可配置。Armbian 版用 Debian 多架构 + GN `custom` 工具链(gcc),见 `scripts/build-chip-tool-armbian.sh` | 已确认 |
+| 构建 | GN(与 CHIP 相同,直接依赖 CHIP 的 GN target),`custom` 工具链 + sysroot 交叉编译;不假设宿主发行版;所有路径可配置。见 `scripts/toolchain.sh` | 已确认(原定 CMake,2026-10-30 改为 GN) |
+| 启动参数 | 参数名与语义沿用 python-matter-server / matterjs-server,每个参数有同名环境变量;MQTT 密码只从配置文件读。默认 Vendor ID 4939、Fabric ID 2、Fabric 标签 `hubv3`(与 Hub 现行一致)。详见 `plan.md` | 已确认 |
 | 编译主机 | x86_64 编译服务器 x300w(Debian 12 bookworm,28 GB 内存)。开发板不做本机编译(资源不足,且产物链接 glibc 2.36,不能用于 Buildroot) | 已确认 |
 | mDNS | CHIP 使用 avahi 后端(`chip_mdns="platform"`;CHIP 在 Linux 上默认是自带的 `minimal`) | 已确认 |
 | BLE | M1 必须支持,走 BlueZ(D-Bus/GLib);与 supervisor 的 BLE 配网互斥,见「BLE 共存」;BLE 配网失败要重试 | 已确认 |
-| PAA 信任库 | 默认随包带 CHIP 仓库的生产 PAA(`credentials/production/paa-root-certs`);路径可配置。不带则商用设备在证书校验一步失败 | M0 |
+| PAA 信任库 | 内置 PAA 快照(只读,随软件安装),离线即可配网;M2 起联网后台从 DCL 同步增删,不阻塞配网;另可用 `--paa-root-cert-dir` 追加。不带则商用设备在证书校验一步失败。详见 `plan.md` | 已确认 |
+| MQTT 接口范围 | 现有 bridge 的 MQTT 只是其 WebSocket 接口的子集。M1 只做现有 13 个命令(线级兼容);M2、M3 按 `reference.md` 的对比补充 | 已确认 |
 | 状态上报 | 设备报告只在属性值变化时转成 MQTT 发布(实测 Wi-Fi 设备把订阅 MaxInterval 压到 2 s) | M0 |
 | Thread 凭据 | 默认从本机 OTBR REST 读取 active dataset;`thread_dataset` 命令可覆盖 | 已确认 |
 | 内核 | 产品线固定 Amlogic 5.4,不升级 | 已确认 |
@@ -152,6 +154,8 @@ Hub 上 supervisor(自研,Buildroot 产品版同一份,源码可改)用 BLE 做 
 - Hub 上不运行 Home Assistant 蓝牙集成(它持续扫描并会复位适配器)。
 
 ## 里程碑
+
+各阶段的具体步骤与验收标准见 `plan.md`。
 
 - M0: 验证,不写 daemon。2026-10-29 在 Armbian 开发板上完成,记录见 `m0.md`。
   - [x] 用产品 SDK 的工具链能交叉编译出 chip-tool(验证 gcc 10.2 / glibc 2.31):CHIP 无改动通过。
