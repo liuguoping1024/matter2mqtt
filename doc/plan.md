@@ -64,7 +64,8 @@
     - 3 节点常驻 PSS 约 8 MB(RSS 14 MB),仍属粗测。程序 1.38 MB,产品版 1.34 MB。
   - 与现有 bridge 的其他差异:`get` 直接发缓存,不再读设备(订阅一直在);只支持 `mqtt://`;`is_bridge` 恒为 false(Bridged Node 在 M3);启动后到订阅建立前的几秒,设备是 `offline`。
   - 注意:HA 发现的 topic 不带前缀。以 `matter2mqtt` 前缀、开关关闭的状态首次运行时,会清掉旧 bridge 留在 broker 上的发现消息(它们引用同一前缀),需要 HA 的话要打开 `homeassistant-discovery`。
-  - 未测:与现有 bridge 逐条对比(需要同时跑 matterjs-server,约 190 MB,要避开 supervisor 开发);BLE 路径;24 小时运行。
+  - 长时间运行(2026-10-30 18:37 ~ 11-02 10:00,63 小时,`scripts/soak.py`,开发板,3 盏灯):每分钟一条命令,共 3797 条,全部在设备上报里核对到位,失败 0;进程重启 0 次,没有掉线;匿名内存 2016 → 2044 kB,文件描述符 16、线程 4 不变,没有泄漏迹象;板子空闲时 PSS 约 9.2 MB(RSS 14 MB)。只核对设备上报的状态,不代表灯实际亮了;期间没有发生断网,不能代替恢复测试。
+  - 未测:与现有 bridge 逐条对比(需要同时跑 matterjs-server,约 190 MB,要避开 supervisor 开发);BLE 路径。
   - 实现顺序:连接与状态发布 → `set`/`get` → bridge 命令 → HA Discovery 与 commission UI topic(默认关)。
 
 ## M2
